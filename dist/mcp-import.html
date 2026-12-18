@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>MCP 导入规范 · RelayHub</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#14213b;background:white;font:15px/1.85 system-ui,"Microsoft YaHei",sans-serif}
+body{margin:0}header{background:#fff;border-bottom:1px solid #e2e8f2}
+.bar,.layout{max-width:1140px;padding:0 42px;margin:auto;display:flex;align-items:center;justify-content:space-between}
+.bar{height:72px}.bar>a{font-size:14px;font-weight:600}.logo{letter-spacing:-.9px;font-size:22px}.logo span,a{color:#2057dc}a{text-decoration:none}a:hover{text-decoration:underline}
+.layout{align-items:flex-start;gap:80px;padding-top:44px;padding-bottom:90px}
+nav{position:sticky;top:30px;flex:none;width:208px;display:grid;gap:3px;border-right:1px solid #e6ebf3;padding-right:24px}
+nav a{display:flex;gap:12px;align-items:center;font-size:14px;color:#314462;padding:7px 10px;border-radius:7px}nav span,h2 span{font:600 13px ui-monospace,Consolas,monospace;letter-spacing:.5px;color:#5977ad}
+nav a:hover{background:#eef4ff;text-decoration:none;color:#245ff0}
+nav b{font-size:12px;letter-spacing:2px;color:#7584a0;padding:0 10px 13px}
+article{min-width:0;flex:1}h1{margin:0;line-height:1.28;letter-spacing:-1px;font-size:clamp(28px,3vw,38px)}
+p,li{color:#485974;overflow-wrap:anywhere}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:23px 0 30px}
+.actions a{font-size:14px;font-weight:550;text-decoration:none;padding:7px 14px;display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #ced9ed;color:#2b446f}
+.actions a:hover{background:#f0f5ff}.actions a:first-child{background:#245ff0;border-color:#245ff0;color:white}.actions a:first-child:hover{background:#154bd4}
+section{scroll-margin-top:18px;padding:25px 0 20px;border-top:1px solid #e4eaf2}section:target h2{color:#2057dc}h2{font-size:22px;display:flex;align-items:center;gap:13px;margin:0 0 14px;letter-spacing:-.5px}
+h2 span{color:#2057dc;background:#edf3ff;border-radius:7px;padding:7px}
+strong{color:#192d4e}ul{padding-left:20px;margin:8px 0}li{margin:10px 0;padding-left:4px}li::marker{color:#6284be}
+pre,code{font:13.5px/1.75 ui-monospace,Consolas,"Microsoft YaHei",monospace}
+pre{padding:18px 20px;border-radius:11px;color:#d7e5ff;background:#142644;overflow-x:auto}code{color:#204888;background:#f0f5fc;border-radius:5px;padding:2px 5px}
+@media(max-width:900px){nav{display:none}.layout,.bar{padding-left:24px;padding-right:24px}.layout{padding-top:30px}.actions a{padding:6px 10px;font-size:13px}h2{font-size:20px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><b class="logo">Relay<span>Hub</span></b><a href="/">进入控制台 ↗</a></div></header>
+<div class="layout"><nav aria-label="页内目录"><b>导入规范</b><a href="#s01"><span>01</span>选择接入方式</a><a href="#s02"><span>02</span>从样例开始</a><a href="#s03"><span>03</span>打包与依赖</a><a href="#s04"><span>04</span>工具协议与命名</a><a href="#s05"><span>05</span>运行边界</a><a href="#s06"><span>06</span>远程接入</a><a href="#s07"><span>07</span>验收与更新</a></nav>
+<article><h1>MCP 导入规范</h1>
+<p>适用版本 v1.0。上传项目时，服务在服务器内通过标准 MCP stdio 通信。已有公网服务可通过 Streamable HTTP 接入。Agent 连接自己的网关，例如 <code>https://relay.example.com/mcp</code>，使用单独签发的令牌。
+</p>
+<div class="actions">
+<a href="MCP-IMPORT.md" download>下载规范 Markdown ↓</a>
+<a href="samples/count.zip" download>Python 示例 ↓</a>
+<a href="samples/time.zip" download>Node.js 示例 ↓</a>
+</div>
+<section id="s01"><h2><span>01</span>选择接入方式</h2><ul><li><strong>上传 ZIP</strong> 适合纯计算、格式转换等不依赖外网的服务。项目需要能直接用 <code>node</code> 或 <code>python3</code> 启动，并通过标准输入输出收发 MCP 消息。普通函数、命令行工具和 REST 接口需要先封装为 MCP 服务。</li><li><strong>远程接入</strong> 适合需要联网、常驻进程或持久化存储的服务。填写已有的 MCP HTTPS 端点，具体限制见第 06 节。</li><li>不需要 RelayHub 专用 SDK 或 <code>manifest.json</code>。在控制台填写名称、标识、版本、描述，以及运行时和入口或远程地址。网关自动发现工具。</li></ul></section><section id="s02"><h2><span>02</span>从样例开始</h2><ul><li><strong>Python 文本统计</strong> 用 <a href="samples/count.zip">count.zip</a> 直接试跑。选 Python，入口填 <code>main.py</code>，标识填 <code>count</code>。授权后调用 <code>count__count</code>，参数为 <code>{"text":"你好 MCP"}</code>。预期有 6 个字符、5 个非空白字符、1 行。</li><li><strong>Node.js 世界时钟</strong> 用 <a href="samples/time.zip">time.zip</a> 直接试跑。选 Node.js，入口填 <code>index.js</code>，标识填 <code>time</code>。授权后调用 <code>time__now</code>，参数为 <code>{"timezone":"Asia/Shanghai"}</code>。预期返回当地时间和 UTC 时间。</li><li>如果标识或显示名称已存在，请使用新名称和标识。工具前缀随标识变化。仅上传自己审查过的代码。</li></ul></section><section id="s03"><h2><span>03</span>打包与依赖</h2><p>项目目录中的文件直接放在 ZIP 根目录。入口可以放在子目录，依赖清单必须在根目录。Windows PowerShell 在项目目录执行下列命令之一，按需补上自己用到的其他源码和静态资源。</p><pre># Node.js 示例</pre><p># Python 标准库示例
+Compress-Archive -LiteralPath main.py -DestinationPath count.zip
+```</p><ul><li><strong>Node.js 24</strong> 支持 <code>.js</code>、<code>.mjs</code>、<code>.cjs</code>。TypeScript 请先编译，入口指向编译后的文件。有生产依赖时提供 <code>package.json</code> 和 <code>package-lock.json</code>。锁文件为 v3，依赖使用 <code>https://registry.npmjs.org/</code> 且带 SHA-512 完整性摘要。当前不支持 workspaces。安装执行 <code>npm ci --omit=dev --ignore-scripts</code>，请勿依赖安装脚本或开发依赖。</li><li><strong>Python 3.13</strong> 支持 <code>.py</code>。只用标准库可省略依赖清单。使用第三方包时提供 <code>requirements.txt</code>，每行按 <code>包名==版本 --hash=sha256:64位十六进制摘要</code> 填写。所有传递依赖都要固定版本和哈希。只安装兼容 Linux x86_64 的 wheel。</li><li><strong>入口路径</strong> 从压缩包根目录写起，如 <code>dist/index.js</code>。控制台上限 160 个字符。首字符为英文字母、数字或下划线。其余可用上述字符及点、短横线和正斜线。不能含 <code>..</code>、绝对路径或启动参数。</li><li><strong>体积</strong> ZIP 最大 20 MiB，最多 1,200 个条目，单文件解压后不超过 24,000,000 字节，解压总量不超过 100,000,000 字节。路径最长 240 个字符。</li><li><strong>排除项</strong> 不要带密钥、虚拟环境、<code>.env*</code>、<code>.npmrc</code>、<code>.git</code>、<code>node_modules</code> 或 <code>.deps</code>。不接受加密条目、符号链接、重复路径、绝对路径、反斜线、冒号、单独的点或双点路径段，以及嵌套的 zip、tar、tgz、gz、rar、7z 文件。</li></ul></section><section id="s04"><h2><span>04</span>工具协议与命名</h2><ul><li><strong>stdio</strong> 使用 UTF-8，每行一条 JSON-RPC 消息。标准输出只写协议消息，普通日志写到标准错误。及时刷新输出。建议使用 MCP SDK 处理协议版本协商，兼容旧版时应正确响应初始化流程。</li><li><strong>发现</strong> 必须支持 <code>tools/list</code> 并返回 1 至 100 个工具，最多 16 页。工具名在服务内唯一，仅含英文字母、数字、下划线、短横线或点。单个工具定义序列化后不超过 32,000 个字符，网关保存的工具定义列表合计不超过 262,144 个字符。</li><li><strong>标识</strong> 使用 1 至 24 个小写英文字母或数字，可用单个短横线分隔。不能以短横线开头或结尾，<code>hub</code> 为保留字。名称和标识都应唯一。创建后标识和接入方式固定。</li><li><strong>路由</strong> 网关向 Agent 暴露 <code>标识__原工具名</code>。完整名称最长 64 个字符。服务自身返回原工具名即可。控制台名称最长 64 个字符，描述最长 160 个字符，版本最长 24 个字符，建议使用 <code>1.0.0</code>。</li><li><strong>输入</strong> 每个工具声明对象类型的 JSON Schema。网关用 Ajv 校验参数。建议声明属性、必填项和长度约束。以下是工具定义示例。</li></ul><pre>{
+  "name": "count",
+  "description": "统计文本字符数",
+  "inputSchema": {
+    "type": "object",
+    "properties": { "text": { "type": "string", "maxLength": 65536 } },
+    "required": ["text"],
+    "additionalProperties": false
+  }
+}</pre><ul><li><strong>调用</strong> 支持 <code>tools/call</code>，结果需包含 <code>content</code> 数组，可附带 <code>structuredContent</code>。业务错误可用 <code>isError: true</code> 返回。网关仅转发单轮工具调用，不支持要求客户端继续交互的上游请求。下面是结果体示例。</li></ul><pre>{ "content": [{ "type": "text", "text": "6" }] }</pre></section><section id="s05"><h2><span>05</span>运行边界</h2><ul><li>上传的服务按调用启动。依赖安装阶段可下载依赖，运行阶段禁用网络。项目目录只读，可临时写入 <code>/tmp</code>，空间 40 MiB。不要依赖本机路径、宿主机密钥或跨调用的进程内状态。</li><li>本机部署的每个运行容器限制为 160 MiB 内存、0.55 CPU 和 48 个进程。最多并行运行两个容器，同一时刻只安装一个项目的依赖。</li><li>上游连接超时 14 秒，工具调用超时 26 秒，连接、重新发现和执行合计有 32 秒总时限。建议使单次响应明显小于 2 MiB。需要长时间运行时请拆分工具任务。</li></ul></section><section id="s06"><h2><span>06</span>远程接入</h2><ul><li>提供 Streamable HTTP 端点，如 <code>https://mcp.example.com/mcp</code>。服务域名必须解析到公网 IPv4，使用 HTTPS 默认端口 443。直接填写最终地址。</li><li>不支持裸 IP、内网、跳转、旧版独立 SSE 地址、查询参数、片段、URL 内账号密码、自定义鉴权头或交互式登录。目前只适合允许网关直接访问的上游服务。Agent 的 RelayHub 令牌不会转交给上游。</li></ul></section><section id="s07"><h2><span>07</span>验收与更新</h2><ul><li>在「MCP 服务」选择「上传 MCP」或「接入远程」，核对入口与标识后提交。上传时会安装依赖、连接 MCP 并读取工具列表。确认服务详情中出现预期工具。</li><li>在「Agent 接入」中授权该服务。打开服务详情选择已授权的 Agent，传入示例参数，执行测试并查看调用日志。测试会实际执行工具。</li><li>更新服务包、入口、远程地址或工具定义后需要重新授权。调用时发现工具定义和已审核版本不一致，服务会标记异常。重新检查版本和工具定义后再启用。</li><li><strong>入口不存在</strong> 请检查是否多压了一层文件夹、路径大小写是否一致，编译产物是否包含在 ZIP 内。</li><li><strong>依赖安装失败</strong> 检查根目录的清单、锁文件版本、依赖源及哈希。使用原生模块时确认不依赖安装脚本或源码编译。</li><li><strong>无法连接或发现工具</strong> 检查进程能否直接启动、stdout 是否混入日志、是否存在外网依赖、工具名是否超长，或服务是否只启动了 HTTP 监听。</li><li><strong>Agent 看不到工具</strong> 先检查服务是否启用、对应 Agent 是否已授权，再让 Agent 刷新工具列表。</li></ul><p>参考 <a href="https://modelcontextprotocol.io/specification/latest/basic/transports">MCP 传输规范</a> 和 <a href="https://modelcontextprotocol.io/specification/latest/server/tools">MCP 工具规范</a>。压缩包、资源限额、路由前缀和授权规则由本版 RelayHub 定义。</p></section>
+</article></div></body></html>

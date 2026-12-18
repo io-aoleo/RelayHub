@@ -1,0 +1,4 @@
+FROM relayhub-node:24.24.0
+USER root
+RUN printf '%s\n' 'deb https://mirrors.aliyun.com/debian trixie main' >/tmp/hub.list && export DEBIAN_FRONTEND=noninteractive && apt-get -o Dir::Etc::sourcelist=/tmp/hub.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 update && apt-get -o Dir::Etc::sourcelist=/tmp/hub.list -o Dir::Etc::sourceparts=- -y install --no-install-recommends python3 python3-pip && rm -rf /var/lib/apt/lists/*
+USER 10001:10001

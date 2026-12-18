@@ -1,0 +1,1384 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>RelayHub · MCP 与 Skill 中心架构设计</title>
+    <style>
+      /*FONTS*/
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 94px;
+      }
+      body {
+        margin: 0;
+        font:
+          430 15px/1.85 Manrope,
+          "Noto Sans SC",
+          "Microsoft YaHei",
+          sans-serif;
+        color: #394b65;
+        --blue: #225ef3;
+        --border: #e1e7f0;
+        --ink: #111e36;
+      }
+      a {
+        color: #205de9;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      strong,
+      b,
+      h1,
+      h2,
+      h3 {
+        color: var(--ink);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        letter-spacing: -1.2px;
+        font-size: clamp(26px, 3vw, 40px);
+        line-height: 1.35;
+        font-weight: 770;
+        margin: 9px 0 17px;
+      }
+      h2 {
+        font-size: 24px;
+        letter-spacing: -0.6px;
+        margin: 0 0 13px;
+        line-height: 1.5;
+      }
+      h3 {
+        margin: 23px 0 5px;
+        font-size: 17px;
+      }
+      p + p {
+        margin-top: 12px;
+      }
+      small {
+        font-size: 12px;
+      }
+      a,
+      code,
+      td,
+      p,
+      li {
+        overflow-wrap: anywhere;
+      }
+      code,
+      pre {
+        font:
+          400 0.9em/1.6 Plex,
+          Consolas,
+          monospace;
+      }
+      code {
+        padding: 2px 5px;
+        background: #f0f4fb;
+        border-radius: 4px;
+        color: #254c86;
+      }
+      pre {
+        background: #13223e;
+        color: #e1eeff;
+        border-radius: 12px;
+        padding: 20px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      button {
+        cursor: pointer;
+        font: inherit;
+        border: 0;
+        background: none;
+        color: inherit;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        background: #fffffff5;
+        backdrop-filter: blur(10px);
+        z-index: 4;
+        border-bottom: 1px solid var(--border);
+      }
+      header > div,
+      main {
+        display: flex;
+        width: min(1220px, 92%);
+        margin: auto;
+        gap: 5%;
+      }
+      header > div {
+        height: 68px;
+        align-items: center;
+        gap: 22px;
+        font-size: 14px;
+      }
+      header a:first-child {
+        font-size: 22px;
+        color: var(--ink);
+        font-weight: 800;
+        letter-spacing: -1px;
+      }
+      header span {
+        color: var(--blue);
+      }
+      header b {
+        border-left: 1px solid var(--border);
+        padding-left: 22px;
+        font-weight: 560;
+      }
+      header a:last-child {
+        margin-left: auto;
+        font-size: 13px;
+      }
+      aside {
+        flex: 0 0 180px;
+        position: sticky;
+        top: 106px;
+        height: fit-content;
+        padding: 10px 0;
+      }
+      aside small {
+        display: block;
+        color: #8795ac;
+        margin: 0 0 16px 13px;
+        font-weight: 550;
+      }
+      aside a {
+        font-size: 14px;
+        display: block;
+        padding: 9px 12px;
+        color: #53647e;
+        border-left: 2px solid #eef2f8;
+      }
+      aside a:hover,
+      aside a.on {
+        color: #1756e6;
+        border-left-color: var(--blue);
+        background: #f1f6ff;
+        text-decoration: none;
+      }
+      aside em,
+      h2 span {
+        font:
+          500 12px Plex,
+          monospace;
+        color: #6686bc;
+        margin-right: 10px;
+      }
+      h2 span {
+        font-size: 17px;
+        color: var(--blue);
+        margin-right: 14px;
+      }
+      article {
+        flex: 1;
+        min-width: 0;
+        padding: 41px 0 100px;
+        max-width: 960px;
+      }
+      section + section {
+        border-top: 1px solid var(--border);
+        margin-top: 37px;
+        padding-top: 35px;
+      }
+      .kicker {
+        color: #2761df;
+        font-size: 13px;
+        font-weight: 650;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .kicker span {
+        padding: 2px 9px;
+        border: 1px solid #dce8ff;
+        background: #f4f8ff;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .lead {
+        font-size: 16px;
+        line-height: 1.85;
+        color: #485f7e;
+      }
+      .figure {
+        background: #f8faff;
+        border: 1px solid #dbe6fa;
+        border-radius: 14px;
+        overflow: hidden;
+        margin: 24px 0 20px;
+      }
+      .tabs {
+        display: flex;
+        gap: 23px;
+        padding: 0 24px;
+        background: white;
+        border-bottom: 1px solid #e1eaf9;
+      }
+      .tabs button {
+        padding: 14px 0 12px;
+        font-size: 14px;
+        font-weight: 560;
+        border-bottom: 2px solid transparent;
+      }
+      .tabs button[aria-pressed="true"] {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+      .map {
+        position: relative;
+        aspect-ratio: 900/316;
+        background-image: radial-gradient(#dce7fa 1px, transparent 1px);
+        background-size: 17px 17px;
+      }
+      .map svg {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+      }
+      .map path {
+        stroke: #c6d4ed;
+        stroke-width: 1.65;
+        fill: none;
+        marker-end: url(#idle);
+      }
+      .map path.lit {
+        stroke: var(--blue);
+        stroke-width: 2.3;
+        marker-end: url(#active);
+        stroke-dasharray: 6 4;
+        animation: dash 1.8s linear infinite;
+      }
+      @keyframes dash {
+        to {
+          stroke-dashoffset: -30;
+        }
+      }
+      .node {
+        position: absolute;
+        width: 22%;
+        height: 24%;
+        border-radius: 10px;
+        border: 1px solid #d8e1f0;
+        background: white;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 6px #15346207;
+        line-height: 1.7;
+        font-size: clamp(12px, 1.1vw, 15px);
+        color: #8592aa;
+      }
+      .node strong {
+        color: #68778c;
+        font-weight: 660;
+      }
+      .node small {
+        font-size: clamp(10px, 0.93vw, 12px);
+      }
+      .node.lit {
+        color: #3861a3;
+        border-color: #92b8ff;
+        background: #f2f7ff;
+      }
+      .node.lit strong {
+        color: #0d3d9d;
+      }
+      .node.lit.main,
+      .node.lit.main strong {
+        background: var(--blue);
+        color: white;
+      }
+      .a {
+        left: 4%;
+        top: 17%;
+      }
+      .b {
+        left: 4%;
+        top: 61%;
+      }
+      .c {
+        left: 38%;
+        top: 17%;
+      }
+      .d {
+        left: 38%;
+        top: 61%;
+      }
+      .e {
+        left: 74%;
+        top: 5%;
+      }
+      .f {
+        left: 74%;
+        top: 38%;
+      }
+      .g {
+        left: 74%;
+        top: 71%;
+      }
+      .caption {
+        padding: 16px 23px;
+        border-top: 1px solid #dde6f7;
+        background: #eff5ff;
+        color: #435f8b;
+        font-size: 14px;
+        min-height: 86px;
+      }
+      .caption strong {
+        color: #1d52ba;
+        margin-right: 11px;
+      }
+      .print {
+        display: none;
+      }
+      .box {
+        border-left: 3px solid #4989ff;
+        border-radius: 0 8px 8px 0;
+        background: #f2f7ff;
+        padding: 15px 20px;
+        margin: 19px 0;
+        font-size: 14px;
+      }
+      ul,
+      ol {
+        margin: 10px 0;
+        padding-left: 22px;
+      }
+      li {
+        padding-left: 5px;
+        margin: 7px 0;
+      }
+      li::marker {
+        color: #346ef4;
+        font-weight: 650;
+      }
+      table {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-spacing: 0;
+        border-radius: 10px;
+        margin: 18px 0;
+        overflow: hidden;
+        font-size: 14px;
+        line-height: 1.75;
+      }
+      th,
+      td {
+        padding: 13px 15px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f5f8fd;
+        font-weight: 620;
+        color: #354d70;
+      }
+      td {
+        border-top: 1px solid var(--border);
+      }
+      td:first-child {
+        color: var(--ink);
+        font-weight: 580;
+        width: 23%;
+      }
+      td + td,
+      th + th {
+        border-left: 1px solid #ebeff6;
+      }
+      .api td:first-child {
+        width: 36%;
+      }
+      .refs {
+        color: #687893;
+        font-size: 13px;
+      }
+      .refs a {
+        margin-right: 7px;
+      }
+      details {
+        border-top: 1px solid var(--border);
+        padding: 14px 0;
+      }
+      details:first-of-type {
+        margin-top: 19px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--ink);
+        font-weight: 610;
+      }
+      details p {
+        font-size: 14px;
+        margin-top: 8px;
+      }
+      summary span {
+        font:
+          13px Plex,
+          monospace;
+        color: #2961d9;
+        margin: 0 8px;
+      }
+      footer {
+        font-size: 13px;
+        color: #7286a4;
+        border-top: 1px solid var(--border);
+        margin-top: 40px;
+        padding-top: 20px;
+      }
+      @media (max-width: 1020px) {
+        aside {
+          display: none;
+        }
+        article {
+          margin: auto;
+        }
+      }
+      @media (max-width: 720px) {
+        body {
+          font-size: 14px;
+        }
+        header > div {
+          gap: 10px;
+        }
+        header b {
+          padding-left: 12px;
+          font-size: 12px;
+        }
+        header a:first-child {
+          font-size: 19px;
+        }
+        .lead {
+          font-size: 14px;
+        }
+        article {
+          padding: 28px 0 50px;
+        }
+        .map {
+          aspect-ratio: auto;
+          padding: 18px 14px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 9px;
+        }
+        .map svg {
+          display: none;
+        }
+        .node {
+          position: static;
+          width: 100%;
+          height: auto;
+          min-height: 64px;
+        }
+        .map .node:not(.lit) {
+          display: none;
+        }
+        .node strong:before {
+          content: attr(data-step) " · ";
+        }
+        .tabs {
+          gap: 0;
+          padding: 0 12px;
+          justify-content: space-between;
+        }
+        .tabs button {
+          font-size: 12px;
+        }
+        .caption {
+          padding: 14px 16px;
+          font-size: 13px;
+        }
+        h2 {
+          font-size: 20px;
+        }
+        .box {
+          padding: 13px 14px;
+        }
+        table,
+        tbody,
+        tr,
+        td {
+          display: block;
+          width: 100% !important;
+        }
+        tr + tr {
+          border-top: 1px solid var(--border);
+        }
+        td {
+          padding: 8px 12px;
+          border: 0 !important;
+        }
+        td:first-child {
+          background: #f5f8fd;
+        }
+        td + td:before {
+          content: attr(data-col);
+          font-size: 12px;
+          color: #607ba6;
+          display: block;
+          margin-bottom: 2px;
+        }
+        thead {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      @media print {
+        body {
+          font-size: 10pt;
+        }
+        header,
+        aside,
+        .tabs,
+        .caption {
+          display: none;
+        }
+        main,
+        article {
+          display: block;
+          padding: 0;
+          width: 100%;
+        }
+        section {
+          break-before: auto;
+        }
+        h1,
+        h2,
+        h3,
+        summary {
+          break-after: avoid;
+        }
+        tr,
+        .figure,
+        details,
+        pre {
+          break-inside: avoid;
+        }
+        .map .node,
+        .map .node strong {
+          color: #102955 !important;
+          background: white !important;
+        }
+        .print {
+          display: block;
+        }
+        pre {
+          background: #f0f4fb;
+          color: #172847;
+        }
+        * {
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="index.html">Relay<span>Hub</span></a
+        ><b>架构设计</b><a href="index.html">返回控制台 ↗</a>
+      </div>
+    </header>
+    <main>
+      <aside>
+        <small>设计目录</small>
+        <a href="#overview" class="on"><em>01</em>系统总览</a>
+        <a href="#gateway"><em>02</em>网关与调用</a>
+        <a href="#publish"><em>03</em>上传与发布</a>
+        <a href="#skill"><em>04</em>Skill 分发</a>
+        <a href="#security"><em>05</em>权限与隔离</a>
+        <a href="#api"><em>06</em>接口与数据</a>
+        <a href="#ops"><em>07</em>部署与故障</a>
+        <a href="#adr"><em>08</em>架构决策</a>
+        <a href="#acceptance"><em>09</em>实施与验收</a>
+      </aside>
+      <article>
+        <section id="overview">
+          <div class="kicker">
+            RelayHub　/　技术方案 <span>v1.0 · 待评审</span>
+          </div>
+          <h1>MCP 与 Skill 中心架构设计</h1>
+<div class="box"><strong>当前运行版本</strong> 单机部署，管理和网关共用一个 Node.js 进程。PostgreSQL 保存授权、版本和调用记录，私有磁盘存包。Agent 使用 90 天独立访问令牌。托管容器按调用启动，默认断网。以下为完整目标架构，实际限制请参考使用文档。</div>
+          <p class="lead">
+            每个 Agent 只配置一个
+            <code>/mcp</code>
+            地址。网关根据身份返回工具列表，调用时再检查授权。上传的 stdio
+            服务由服务器启动和回收，已有的远程 MCP 可以直接接入。
+          </p>
+          <div class="figure">
+            <div class="tabs">
+              <button aria-pressed="true">调用工具</button
+              ><button>发布服务</button><button>读取 Skill</button
+              ><button>撤销授权</button>
+            </div>
+            <div class="map">
+              <svg viewBox="0 0 900 316" aria-hidden="true">
+                <defs>
+                  <marker
+                    id="idle"
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="6"
+                    refY="3"
+                    orient="auto"
+                  >
+                    <polygon points="0 0,6 3,0 6" fill="#c6d4ed" />
+                  </marker>
+                  <marker
+                    id="active"
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="6"
+                    refY="3"
+                    orient="auto"
+                  >
+                    <polygon points="0 0,6 3,0 6" fill="#225ef3" />
+                  </marker>
+                </defs>
+                <path id="ac" d="M234 92H339" />
+                <path id="bd" d="M234 231H339" />
+                <path
+                  id="ce"
+                  d="M540 82H590Q600 82 600 72V64Q600 54 610 54H663"
+                />
+                <path
+                  id="cf"
+                  d="M540 103H585Q595 103 595 113V148Q595 158 605 158H663"
+                />
+                <path
+                  id="cg"
+                  d="M518 130V164Q518 174 528 174H550Q560 174 560 184V252Q560 262 570 262H663"
+                />
+                <path id="dc" d="M431 192V133" />
+                <path
+                  id="de"
+                  d="M540 219H624Q634 219 634 209V81Q634 71 644 71H663"
+                />
+                <path id="dg" d="M540 241H663" />
+              </svg>
+              <div class="node a">
+                <strong>Agent 客户端</strong><small>Codex / VS Code</small>
+              </div>
+              <div class="node b">
+                <strong>管理控制台</strong><small>上传 · 版本 · 授权</small>
+              </div>
+              <div class="node c main">
+                <strong>MCP 网关</strong><small>鉴权 · 发现 · 路由</small>
+              </div>
+              <div class="node d main">
+                <strong>管理 API</strong><small>发布任务 · 策略变更</small>
+              </div>
+              <div class="node e">
+                <strong>隔离执行区</strong><small>Runner → stdio 进程</small>
+              </div>
+              <div class="node f">
+                <strong>远程 MCP</strong><small>Streamable HTTP</small>
+              </div>
+              <div class="node g">
+                <strong>数据与制品</strong><small>PostgreSQL · 对象存储</small>
+              </div>
+            </div>
+            <div class="caption" aria-live="polite"></div>
+          </div>
+          <p>
+            <strong>首版假设</strong
+            >　个人或小团队自托管，只有可信管理员可上传。先支持 Node.js、Python
+            的 stdio 包，以及通过 HTTPS 暴露的远程服务。Agent 需支持 Streamable
+            HTTP。面向匿名用户的代码托管、用户电脑上的文件访问和原生 Skill
+            自动安装均不在首版范围内。
+          </p>
+          <div class="box">
+            <strong>本地资源的边界</strong
+            >　迁移后，原来读本机路径的工具看到的是服务端文件系统。建议改用对象存储或只读数据卷。必须操作用户桌面或浏览器的工具保留本地适配器，并单独授权。
+          </div>
+          <p class="refs">
+            协议依据见
+            <a
+              href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports"
+              >MCP 传输方式</a
+            >和
+            <a
+              href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
+              >Streamable HTTP</a
+            >。
+          </p>
+        </section>
+        <section id="gateway">
+          <h2><span>02</span>网关与调用</h2>
+          <p>
+            对 Agent，网关是一个 MCP Server。对上游，网关及 Runner 扮演 MCP
+            Client。两侧分别处理协议版本、请求
+            ID、能力和取消信号，网关只公开实际支持的能力。首版以工具为主。
+          </p>
+          <h3>一次调用如何完成</h3>
+          <ol>
+            <li>
+              Agent 向
+              <code>https://relay.example/mcp</code>
+              发送请求。入口校验身份、工作区和来源，建立仅用于本次请求的上下文。这里的域名为示例。
+            </li>
+            <li>
+              <code>tools/list</code>
+              从已发布的工具快照读取定义，按当前授权过滤，稳定排序并分页。只显示健康且已启用的版本。返回描述及输入
+              Schema，避免每次查询都访问全部上游。
+            </li>
+            <li>
+              <code>hub__list_mcps</code> 返回已授权服务的用途及可见环境，
+              <code>hub__get_mcp</code> 读取服务指南，<code>hub__list_tools</code>
+              按服务获取参数定义。按需加载时，客户端通过 <code>hub__call_tool</code>
+              进入相同的授权校验流程。
+            </li>
+            <li>
+              SSH、MySQL、Redis 共用每服务多连接的配置模型。Agent 权限绑定到连接 ID 和工具名。
+              参数 <code>connection</code> 只接受获准的环境标识。
+              环境带有内网或公网标记。连接由网关发起，需预先配置到目标内网的路由。
+              连接凭据加密存入 PostgreSQL，服务器单独挂载加密密钥。
+            </li>
+            <li>
+              MySQL 与 Redis 按环境分别勾选读取和写入工具。读取直接执行。
+              数据库写入申请有效期为 10 分钟，审批前不写入。网关加密保存待处理的参数和预览。
+              管理员批准后，网关再次检查权限、连接与目标数据。MySQL 使用 InnoDB 事务，更新和删除按完整主键锁定一行。
+              Redis 使用 WATCH 和事务验证指定前缀内的单个字符串键，核对原值和有效期。
+              Agent 可用 <code>request_status</code> 查询自己的申请。
+            </li>
+            <li>
+              例如两个服务都提供 <code>search</code>。注册时生成
+              <code>docs__search</code> 和
+              <code>issues__search</code>。服务标识不可变，显示名可编辑。保留
+              <code>hub__</code> 前缀。完整名称限制为 64
+              个字符属于产品兼容策略，过长时要求配置唯一别名。
+            </li>
+            <li>
+              <code>tools/call</code> 以完整工具名查表，重新验证
+              Agent、当前版本、工具授权、配额和参数。只向一个目标发送原始工具名与参数。调用方不能指定任意
+              URL、容器、命令或凭证。
+            </li>
+            <li>
+              网关保留工具结果与工具级错误的区别，按客户端协议返回 JSON 或请求内
+              SSE。按请求 ID
+              关联耗时、版本和结果。断开时向上游传递取消，超时后释放并发名额。
+            </li>
+          </ol>
+          <h3>客户端只登记一次</h3>
+          <pre>
+[mcp_servers.relayhub]
+url = "https://relay.example/mcp"
+bearer_token_env_var = "RELAY_TOKEN_DEV"</pre>
+          <p>
+            以上是 Codex
+            的配置片段。访问令牌由部署环境提供，凭证轮换需要同步更新。新增服务和改权限无需修改地址，已缓存工具目录的客户端可能需要刷新列表或重连。控制台也提供
+            VS Code 的配置预览。
+          </p>
+          <p class="refs">
+            配置字段见
+            <a href="https://developers.openai.com/codex/config-reference"
+              >Codex 配置参考</a
+            >和
+            <a
+              href="https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+              >VS Code MCP 配置参考</a
+            >。
+          </p>
+          <h3>版本兼容策略</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>目标版本</th>
+                <th>适配要求</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>2026-07-28</td>
+                <td>
+                  按请求读协议版本和能力，实现 server/discover。核对 HTTP
+                  元数据与消息内容。单个端点接收
+                  POST，不依赖初始化握手或协议会话。
+                </td>
+              </tr>
+              <tr>
+                <td>2025-11-25</td>
+                <td>
+                  旧版适配器支持 initialize 和 initialized
+                  通知。若上游需要会话，按工作区、主体、服务版本与凭证隔离并固定到对应实例。令牌仍逐请求校验。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            两侧按各自支持的版本编解码，不能简单透传整份报文。选择 SDK
+            时逐项验证版本、流式响应与取消支持。不支持的能力不声明，无法适配的服务在发布前给出明确诊断。首版采用重新拉取目录，后续按协议版本加变更通知。
+          </p>
+          <p class="refs">
+            参见
+            <a
+              href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning"
+              >版本与兼容性</a
+            >、<a
+              href="https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle"
+              >旧版生命周期</a
+            >和
+            <a
+              href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+              >工具定义与调用</a
+            >。
+          </p>
+        </section>
+        <section id="publish">
+          <h2><span>03</span>上传与发布</h2>
+          <p>
+            把“保存服务”和“开始对外调用”分开处理。管理员可以先创建草稿。上线前由后台任务完成构建、发现与验证，失败时保持旧版本可用。
+          </p>
+          <h3>以一个 Node.js 服务为例</h3>
+          <pre>
+docs-search.zip
+├── package.json
+├── package-lock.json
+└── dist/
+    └── index.js</pre>
+          <p>
+            控制台填写标识 <code>docs</code>、版本 <code>1.2.0</code>、运行时
+            <code>Node.js</code> 和入口
+            <code>dist/index.js</code
+            >。运行器选择平台固定的可执行文件，用参数数组传入入口路径。Python
+            包使用 .py
+            入口与锁定依赖。密钥只提交引用，发布记录另存所需外部域名和资源配额。
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>阶段</th>
+                <th>成功条件与失败处理</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>接收</td>
+                <td>
+                  私有对象存储暂存，计算 SHA-256 并绑定工作区。压缩包建议上限 20
+                  MB，解压后 100 MB，最多 1,200
+                  项。服务端按实际输出字节限额。拒绝越界路径、链接、重复路径、嵌套包和不受支持的入口。
+                </td>
+              </tr>
+              <tr>
+                <td>构建</td>
+                <td>
+                  隔离构建器使用固定摘要的基础镜像和锁文件，从批准的依赖源安装，默认禁用安装钩子。不给生产凭证。扫描依赖与镜像，记录镜像摘要、依赖清单和脱敏日志。构建异常销毁构建环境。
+                </td>
+              </tr>
+              <tr>
+                <td>探测</td>
+                <td>
+                  启动候选版本。Runner
+                  管理子进程，标准输出只收协议消息，标准错误进入限量日志。完成协议探测和全量
+                  tools/list 分页，验证
+                  Schema、命名与大小，不自动调用有副作用的工具。
+                </td>
+              </tr>
+              <tr>
+                <td>发布</td>
+                <td>
+                  显示工具差异，新增或语义变化的工具需重新批准。事务切换活动版本与路由，旧实例排空。新版本健康检查失败则不切流。回滚重新检查镜像、密钥和策略，不能复活已经撤销的权限。
+                </td>
+              </tr>
+              <tr>
+                <td>停用或删除</td>
+                <td>
+                  先从目录移除并拒绝新调用，回收空闲进程。删除时撤销关联授权，保留审计与软删除记录。无引用制品在保留期后清理。同名重建分配新
+                  ID。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            <strong>接入远程 MCP</strong>　跳过打包与构建，经受控出口验证 HTTPS
+            目标、配置上游身份、发现工具并保存快照。周期检查描述和 Schema
+            漂移，发生变化时暂停受影响的工具并等待审核。远程上游的真实代码版本由提供方管理，中心只能回退接入配置。
+          </p>
+          <p class="refs">
+            上传与隔离控制参考
+            <a
+              href="https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
+              >OWASP 文件上传指南</a
+            >。
+          </p>
+        </section>
+        <section id="skill">
+          <h2><span>04</span>Skill 分发</h2>
+          <p>
+            Skill 是可版本化的使用说明和附件。对于只会调用 MCP
+            工具的客户端，网关提供两个自定义工具。它们只在 Agent
+            至少获准读取一个启用中的 Skill 时出现。
+          </p>
+          <table class="api">
+            <thead>
+              <tr>
+                <th>中心自定义工具</th>
+                <th>输入与返回</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>hub__list_skills</code></td>
+                <td>
+                  接收可选的搜索词和游标。返回允许读取的标识、摘要、版本和内容摘要值，避免一次注入全部正文。
+                </td>
+              </tr>
+              <tr>
+                <td><code>hub__read_skill</code></td>
+                <td>
+                  接收技能标识、版本和可选的附件标识。复核授权后返回 SKILL.md
+                  或获准的文本附件、来源、版本与摘要值。拒绝任意文件路径。版本已更换时，提示重新发现。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            例如开发助手先查询“评审”，读取
+            <code>code-review</code> 的说明，再按自身授权调用
+            <code>github__search_code</code>。技能内容无法给 Agent
+            授权。若客户端需要自动查询，应在其基础指令中说明何时检索、读取和引用技能。
+          </p>
+          <div class="box">
+            <strong>客户端边界</strong>　通过 MCP 读到说明不会自动把 Skill
+            安装进客户端的本地目录。需原生技能发现的客户端另做版本同步器。首版仅分发文本，禁止自动执行
+            Skill 包内的脚本。
+          </div>
+          <p>
+            上传时按
+            <a href="https://agentskills.io/specification">Agent Skills 规范</a
+            >校验 SKILL.md 的 YAML 头、name、description
+            和目录命名。单文件导入由中心补建同名目录，保留原件及扩展元数据。附件只索引批准的相对路径，设置单文件和总字节上限，内容经审核后发布并标注来源。
+          </p>
+        </section>
+        <section id="security">
+          <h2><span>05</span>权限与隔离</h2>
+          <p>
+            管理面与调用面使用独立的权限范围。管理员在浏览器登录后维护服务与授权，发布与删除写入审计。Agent
+            的令牌只能用于已授予的网关操作。每条请求从可信身份中解析工作区和主体，忽略客户端自报的角色和
+            Agent 名称。
+          </p>
+          <h3>谁能调用什么</h3>
+          <ul>
+            <li>
+              <strong>入口认证。</strong> 网关作为 OAuth
+              资源服务器，提供受保护资源元数据。交互用户走授权码与 PKCE。后台
+              Agent
+              由组织身份服务签发短期、面向网关的令牌，运行环境负责刷新。校验签发方、签名、有效期、受众和
+              scope。拒绝无效 Origin，管理端使用独立会话和跨站请求防护。
+            </li>
+            <li>
+              <strong>逐次授权。</strong>
+              默认拒绝。可见工具取工作区、主体授权、令牌范围、当前批准工具快照与服务健康状态的交集。涉及用户委托时再取用户权限交集。详情中的整服务勾选在生产端展开为已批准工具集合。高影响写操作需额外确认或明确审批策略。
+            </li>
+            <li>
+              <strong>撤权。</strong>
+              权限变化提交后递增策略版本。新调用在分发前查询权威策略，失败就拒绝，目录缓存按工作区、主体、策略和发布版本隔离。已执行的写操作不能靠撤权撤销。对进行中请求尽力取消并记录结果。
+            </li>
+            <li>
+              <strong>上游凭证。</strong>
+              网关令牌只供网关验证。每个上游单独使用最小权限服务账号或对应用户授权，密钥托管在密钥服务中，按需短时注入。依赖不同用户身份的进程和会话禁止混用。
+            </li>
+          </ul>
+          <h3>上传代码的信任边界</h3>
+          <ul>
+            <li>
+              构建与运行在隔离执行节点。只允许受控 Runner 下发的固定模板。非
+              root、只读根文件系统、临时目录、最小内核权限、资源限制，禁止宿主目录、特权容器、容器管理套接字与控制面数据库访问。
+            </li>
+            <li>
+              默认禁止外连，按服务放行必要域名和端口。远程接入统一走出口代理，连接前检查解析地址，阻止回环、私网、链路本地和云元数据地址，禁用自动重定向。专用内网服务经单独批准的连接器接入。
+            </li>
+            <li>
+              把工具描述、返回内容和技能说明作为外部输入。审核更新，限制返回大小，不接受其要求扩大权限的指令。只允许可信管理员上传。开放第三方上传前需要独立节点池、虚拟机级隔离和专门安全评审。
+            </li>
+          </ul>
+          <p class="refs">
+            设计依据包括
+            <a
+              href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization"
+              >MCP 授权</a
+            >、<a
+              href="https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+              >MCP 安全实践</a
+            >和
+            <a
+              href="https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"
+              >OWASP 容器安全指南</a
+            >。
+          </p>
+        </section>
+        <section id="api">
+          <h2><span>06</span>接口与数据</h2>
+          <p>
+            管理接口使用 <code>/api/v1</code> 前缀，与面向 Agent 的
+            <code>/mcp</code>
+            隔离。列表支持游标、关键词与状态筛选。调用者身份限定工作区，所有外键与唯一约束同时验证工作区。
+          </p>
+          <table class="api">
+            <thead>
+              <tr>
+                <th>管理接口</th>
+                <th>职责与响应约定</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>POST /uploads</td>
+                <td>
+                  登记类型、大小与摘要。返回临时上传地址和
+                  upload_id，绑定当前用户与工作区，禁止覆盖现有对象。完成后再次核验大小与摘要。
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  GET / POST /services<br />GET / PATCH / DELETE /services/{id}
+                </td>
+                <td>
+                  服务 CRUD。创建时选择 hosted 或 remote。PATCH 更新显示信息或
+                  enabled。入口、地址、依赖和密钥绑定的变化需要新建版本。
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  GET / POST /skills<br />GET / PATCH / DELETE /skills/{id}
+                </td>
+                <td>
+                  技能 CRUD。正文更新生成新版本，前台编辑使用 ETag 和 If-Match
+                  防止覆盖。标识冲突返回 409，版本冲突返回 412。
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  POST /{kind}/{id}/versions<br />POST /{kind}/{id}/releases<br />GET
+                  /jobs/{jobId}
+                </td>
+                <td>
+                  kind 为 services 或 skills。版本引用上传物或远程配置。发布指定
+                  version_id，返回 202 与任务
+                  ID。回滚创建一条指向历史版本的新发布。重复提交使用
+                  Idempotency-Key 去重。
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  GET / POST /agents<br />GET / PATCH / DELETE /agents/{id}<br />PUT
+                  /agents/{id}/grants
+                </td>
+                <td>
+                  绑定身份服务主体，整批替换授权并递增策略版本。主体禁用或删除时立即拒绝新请求。返回可见范围预览，不回传密钥。
+                </td>
+              </tr>
+              <tr>
+                <td>GET /calls<br />GET /calls/{id}<br />GET /audit-events</td>
+                <td>
+                  按时间、工具、Agent、结果检索。普通管理员只读脱敏元数据。操作审计与工具调用分表存储。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <h3>最小数据模型</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>表组</th>
+                <th>核心字段及约束</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>workspaces / agents</td>
+                <td>
+                  workspace_id、issuer、subject、enabled、policy_revision。工作区内身份唯一。对用户委托补充
+                  user_id。
+                </td>
+              </tr>
+              <tr>
+                <td>resources</td>
+                <td>
+                  id、workspace_id、kind、slug、display_name、mode、enabled、active_version_id、deleted_at。工作区内同类型
+                  slug 唯一，活动版本必须属于同一资源。
+                </td>
+              </tr>
+              <tr>
+                <td>versions / artifacts</td>
+                <td>
+                  resource_id、version、digest、object_key、runtime_spec、secret_ref、state。版本内容不可覆盖。运行配置和
+                  Skill 元数据用 JSONB。
+                </td>
+              </tr>
+              <tr>
+                <td>tools / grants</td>
+                <td>
+                  工具存 version_id、原名、公开名、输入输出 Schema
+                  与定义摘要。授权关联
+                  agent_id、resource_id、允许的工具定义摘要或 Skill
+                  读取范围。活动路由的公开名在工作区内唯一。
+                </td>
+              </tr>
+              <tr>
+                <td>jobs / releases</td>
+                <td>
+                  version_id、阶段、租约到期、重试次数、预期旧版本和操作者。发布时检查预期旧版本，避免并发覆盖。失败保留诊断记录。
+                </td>
+              </tr>
+              <tr>
+                <td>calls / audit_events</td>
+                <td>
+                  request_id、workspace_id、agent_id、tool、version_id、耗时、错误类别、时间。默认不落参数、正文、令牌和原始结果。按工作区与时间建索引。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section id="ops">
+          <h2><span>07</span>部署与故障</h2>
+          <p>
+            <strong>建议从两类节点开始。</strong> 管理节点部署 TLS
+            反向代理、React 控制台、TypeScript 管理 API 与 MCP 网关。两种 API
+            共享代码库，使用独立进程、身份与连接池。执行节点部署任务
+            Worker、构建沙箱与 Runner。管理节点经双向 TLS 调用 Runner，Runner
+            管理子进程，上传包接触不到管理凭证。
+          </p>
+          <p>
+            选 PostgreSQL 存元数据和带租约的任务，私有 S3
+            兼容对象存储保存原包、Skill
+            与构建物，镜像按摘要进入私有仓库。复用现有身份和密钥管理设施。小规模可以用两台
+            Linux 虚拟机分离执行与管理，单机只用于受控开发验证。
+          </p>
+          <h3>建议的首轮验证指标</h3>
+          <p>
+            以下是待压测的设计目标。按 20 个服务、10 个 Agent、20
+            个并发调用起测。预热后目录请求 P95 低于 200 ms，网关新增开销 P95
+            低于 100 ms，不计上游和冷启动。默认调用超时 30 秒，每个服务并发
+            4，单响应上限 2 MB。按实际工作负载调整。
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>故障或风险</th>
+                <th>系统行为</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>上游慢或崩溃</td>
+                <td>
+                  分服务并发池、超时和熔断。连续失败后标记异常，限次退避重启。只自动重试确认幂等的读请求。写请求结果未知时提示核对，避免重复执行。
+                </td>
+              </tr>
+              <tr>
+                <td>目录过大</td>
+                <td>
+                  先按 Agent
+                  缩小授权，再分页并使用稳定排序。若模型工具预算仍不足，提供按业务划分的授权组和可选搜索入口。
+                </td>
+              </tr>
+              <tr>
+                <td>数据库或身份服务故障</td>
+                <td>
+                  无法校验权限就拒绝调用。已信任且仍有效的签名密钥可在有效期内本地验签，禁止跳过授权。构建任务超时回收租约。
+                </td>
+              </tr>
+              <tr>
+                <td>单点故障</td>
+                <td>
+                  试运行阶段接受单节点维护窗口。每日加密备份数据库及制品索引，对象版本化，异机保存并演练恢复。初期目标
+                  RPO 24 小时、RTO 4
+                  小时。需要高可用时优先增加网关副本与数据库故障转移。
+                </td>
+              </tr>
+              <tr>
+                <td>观测与成本</td>
+                <td>
+                  按服务监测调用量、P95、拒绝率、冷启动、容器资源和队列长度。建议调用记录保留
+                  30
+                  天。高频服务预热，低频进程闲置后回收。持续排队时按执行池扩容。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section id="adr">
+          <h2><span>08</span>架构决策</h2>
+          <p>
+            以下为待评审决策。首版以减少客户端配置、限制代码执行权限、降低维护量为优先目标。
+          </p>
+          <details open>
+            <summary>
+              <span>ADR 01</span>一个网关，保留服务端 stdio 适配
+            </summary>
+            <p>
+              逐个为客户端配置上游会分散权限与版本管理。统一使用 Streamable
+              HTTP，并把旧进程迁到
+              Runner。代价是中心成为可用性依赖，需要版本转换、身份隔离与故障监控。需访问用户本地环境的工具例外处理。
+            </p>
+          </details>
+          <details open>
+            <summary><span>ADR 02</span>模块化代码库，执行区独立部署</summary>
+            <p>
+              首版用 TypeScript、HTTP 框架与经过兼容性验证的 MCP
+              SDK，前后端共享接口定义。将协议处理、管理和任务执行分进程。单进程直接执行上传代码风险过高，全套微服务会增加小团队的发布负担。分区部署增加了节点和证书维护成本。
+            </p>
+          </details>
+          <details open>
+            <summary>
+              <span>ADR 03</span>关系数据库保存授权与版本，大文件单独存储
+            </summary>
+            <p>
+              切换版本和更新授权需要事务。PostgreSQL
+              支持关系约束和灵活的工具定义，低并发下可同时承担任务表。相比
+              SQLite，多了一项需要备份的服务。相比独立消息队列，吞吐上限较低。任务持续积压后再引入专门队列。
+            </p>
+          </details>
+          <details open>
+            <summary><span>ADR 04</span>按工具公开服务，按需读取技能</summary>
+            <p>
+              使用一个通用 invoke
+              工具会丢失每个工具独立的参数提示和审批边界。首版采用具名工具加两项
+              Skill
+              读取工具，代价是目录增大、客户端需主动读取技能。原生安装留给特定客户端适配器。
+            </p>
+          </details>
+        </section>
+        <section id="acceptance">
+          <h2><span>09</span>实施与验收</h2>
+          <p>
+            <strong>部署现状</strong
+            >　当前部署为小团队单机版。已支持真实服务、权限、日志和回滚。下表为目标架构验收清单。OAuth、独立节点、对象存储、附件读取和高可用仍是规划项。
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>实施顺序</th>
+                <th>可验收结果</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1 · 统一入口</td>
+                <td>
+                  先接一个受控远程 MCP，接入身份服务和真实目录。Codex 与 VS Code
+                  各只配置一次。两个 Agent 的 tools/list
+                  不同，直接调用未授权工具被拒绝，旧缓存不能绕过新权限。
+                </td>
+              </tr>
+              <tr>
+                <td>2 · 上传托管</td>
+                <td>
+                  上传一个 Node.js 及一个 Python
+                  包，完成隔离构建与探测。发布后客户端刷新目录可见新工具，无需本地依赖。构建失败不影响在线版本，可停用、删除和回滚。校验配额与隔离。
+                </td>
+              </tr>
+              <tr>
+                <td>3 · 技能与运维</td>
+                <td>
+                  导入、修改并发布 SKILL.md。授权 Agent
+                  可检索与读取，未授权者无法获取正文和附件。覆盖同名工具、并发发布、上游超时、撤权、日志脱敏与备份恢复测试。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            上线前需确认运行环境、允许上传的人群、优先接入的 MCP
+            包以及是否依赖本机文件。这些信息将决定实际隔离级别、适配范围和容量预算。
+          </p>
+        </section>
+        <footer>
+          RelayHub　·　MCP / Skill 中心　　<a href="index.html"
+            >返回控制台 ↗</a
+          >
+        </footer>
+      </article>
+    </main>
+    <script>
+      const flows = [
+        [
+          "acef",
+          ["ac", "ce", "cf"],
+          "工具路由",
+          "网关收到 tools/call 后复核授权，按工具名选择一个目标，将请求发给隔离区中的 stdio 进程或远程 MCP。",
+        ],
+        [
+          "bdgec",
+          ["bd", "dg", "de", "dc"],
+          "验证通过后切换",
+          "控制台提交服务包和运行配置。管理 API 创建任务，隔离节点构建并发现工具，管理端保存版本并更新网关路由。",
+        ],
+        [
+          "acg",
+          ["ac", "cg"],
+          "只读已授权内容",
+          "Agent 调用中心的检索与读取工具。网关按主体过滤技能，从私有存储取出已发布版本的说明，不启动脚本进程。",
+        ],
+        [
+          "bdgc",
+          ["bd", "dg", "dc"],
+          "分发前再次校验",
+          "管理员移除授权后，策略版本递增。网关拒绝后续调用，即使客户端仍缓存着此前的工具名。",
+        ],
+      ];
+      const tabs = [...document.querySelectorAll(".tabs button")];
+      function select(idx) {
+        const [nodes, paths, title, desc] = flows[idx];
+        tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === idx));
+        document.querySelectorAll(".node").forEach((n) => {
+          let i = nodes.indexOf(n.classList[1]);
+          n.classList.toggle("lit", i >= 0);
+          n.querySelector("strong").dataset.step =
+            idx === 0 && i === 3 ? 3 : i + 1;
+          n.style.order = i;
+        });
+        document
+          .querySelectorAll("svg path")
+          .forEach((p) => p.classList.toggle("lit", paths.includes(p.id)));
+        const b = document.createElement("strong");
+        b.textContent = title;
+        document.querySelector(".caption").replaceChildren(b, desc);
+      }
+      tabs.forEach((b, i) => (b.onclick = () => select(i)));
+      select(0);
+      document.querySelectorAll("table").forEach((t) => {
+        let cols = t.querySelectorAll("th");
+        t.querySelectorAll("tbody tr").forEach((row) =>
+          [...row.cells].forEach(
+            (cell, i) => (cell.dataset.col = cols[i].textContent),
+          ),
+        );
+      });
+      const sections = [...document.querySelectorAll("section")];
+      function highlight() {
+        const current =
+          sections.filter((s) => s.getBoundingClientRect().top < 135).pop() ||
+          sections[0];
+        document
+          .querySelectorAll("aside a")
+          .forEach((a) =>
+            a.classList.toggle("on", a.hash === "#" + current.id),
+          );
+      }
+      window.addEventListener("scroll", highlight, { passive: true });
+      highlight();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+name: relayhub
+services:
+  db:
+    image: postgres:18.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: ${DB_SECRET:?configure DB_SECRET}
+    command: [postgres, -c, shared_buffers=16MB, -c, max_connections=16, -c, work_mem=1MB, -c, jit=off]
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    mem_limit: 160m
+    cpus: 0.45
+    networks: [storage]
+    logging: &limits
+      options: {max-size: "8m", max-file: "2"}
+  app:
+    image: relayhub-app:1
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: hub
+      PGPASSWORD: ${DB_SECRET}
+      PGDATABASE: hub
+      PUBLIC_URL: ${PUBLIC_URL:-http://127.0.0.1:18493}
+      ALIDNS_ZONES: "${ALIDNS_ZONES:-example.com}"
+      CALL_LOG_RETENTION_DAYS: "${CALL_LOG_RETENTION_DAYS:-30}"
+      REQUEST_RETENTION_DAYS: "${REQUEST_RETENTION_DAYS:-30}"
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=134
+    ports:
+      - "127.0.0.1:18493:8080"
+    networks: [storage, outside]
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
+    volumes:
+      - ./store:/store
+      - ./ipc:/ipc:ro
+      - ./secure/connections:/run/relayhub-connections:ro
+      - ./secure/aliyun-dns:/run/relayhub-alidns:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 240m
+    pids_limit: 100
+    cpus: 0.7
+    logging: *limits
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 90s
+      timeout: 10s
+      retries: 3
+networks:
+  storage:
+    internal: true
+  outside:
+volumes:
+  database:

@@ -1,0 +1,53 @@
+# RelayHub
+
+[简体中文](README.md) · [Package format](MCP-IMPORT.md) · [Apache-2.0](LICENSE)
+
+RelayHub is a self-hosted MCP gateway with a Chinese-language admin console. Give an agent one Streamable HTTP endpoint and an individual token. Choose which environments, tools and Markdown skills it can access. The current release supports one administrator.
+
+For example, let a coding assistant inspect staging tables and check memory on two hosts. Keep production out of its grants. If it needs to update a row, grant the specific write tool and review the requested change in the console.
+
+- Upload Node.js or Python ZIPs. A host runner launches a short-lived container per call with networking disabled at runtime. Alternatively connect a public, unauthenticated HTTPS MCP endpoint.
+- Expose tools directly or let clients discover them using `hub__list_mcps`, `hub__get_mcp`, `hub__list_tools` and `hub__call_tool`.
+- Approve built-in MySQL and Redis writes and designated operations individually. A pending request has not executed. The optional Alibaba Cloud DNS integration uses a separate preview and confirmation flow that an authorized agent can complete.
+- Publish skill instructions or export an agent-specific ZIP with a Python client. Exported bundles reference an environment variable and contain no bearer token.
+
+## Install
+
+Use a dedicated Linux x86-64 host with systemd, Docker Engine, Compose v2, Python 3, Bash, OpenSSL, curl and tar. Review the installer and runner first. The runner has privileged access to Docker and dependency installation needs network access. Only trusted administrators should upload code.
+
+Place the release in `/opt/relayhub`. As root, run
+
+```sh
+cd /opt/relayhub
+bash install.sh
+docker compose ps
+curl -fsS http://127.0.0.1:18493/healthz
+```
+
+The installer creates a random database password in `.env` on first run when the file is absent. Keep this password and the separate connection encryption key. Use [.env.example](.env.example) as a reference. Do not overwrite an existing configuration.
+
+## Set up the first administrator
+
+By default the service binds to loopback. On a trusted workstation with Node.js 24 and the project files, substitute a verified SSH host alias with Docker access for `my-server`. Keep the tunnel open in one terminal.
+
+```sh
+ssh -N -L 18493:127.0.0.1:18493 my-server
+```
+
+In a second terminal, run this from the source directory.
+
+```sh
+node create-setup.mjs RelayHub-Setup.html | ssh -T my-server "cd /opt/relayhub && docker compose exec -T app node init-admin.mjs"
+```
+
+Open the private HTML file locally. Verify the destination is `http://127.0.0.1:18493` and complete setup within ten minutes of starting. Delete the file after use. The initial verifier expires in seven days and cannot replace an existing administrator.
+
+For public access, terminate TLS at a reverse proxy and set `PUBLIC_URL` to the same HTTPS origin in the server's `.env` and the local setup process. Run `docker compose up -d app` after changing settings. Render an example with `bash https.sh relay.example.com > site.conf`. Adjust certificate paths and upstream networking before enabling the site.
+
+## Connect and operate
+
+Open **MCP 服务** to add a service. Under **Agent 接入**, grant the minimum tools required, preview permissions, and use **接入配置** to issue a token and copy client settings. Connect at `/mcp`. Use **导出 Skill** to get the optional invocation bundle.
+
+Back up PostgreSQL, `store/`, and configuration before upgrades. Protect encryption keys separately. Never remove the database volume during upgrades. Call logs and approval history default to 30 days. Configure `CALL_LOG_RETENTION_DAYS` and `REQUEST_RETENTION_DAYS` independently from 1 to 3650. Administrative audits have no automatic expiry.
+
+For development use Node.js 24, run `npm ci`, then `npm test` for type checking and frontend compilation. The release includes the built console. Third-party notices are embedded in the generated HTML. See [LICENSE](LICENSE) for the project license.
