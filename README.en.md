@@ -6,7 +6,7 @@ RelayHub is a self-hosted MCP gateway with a Chinese-language admin console. Giv
 
 For example, let a coding assistant inspect staging tables and check memory on two hosts. Keep production out of its grants. If it needs to update a row, grant the specific write tool and review the requested change in the console.
 
-- Upload Node.js or Python ZIPs. A host runner launches a short-lived container per call with networking disabled at runtime. Alternatively connect a public, unauthenticated HTTPS MCP endpoint.
+- Upload Node.js or Python ZIPs. A host runner launches a short-lived container per call with networking disabled at runtime. Alternatively connect a public HTTPS MCP endpoint. You can provide a Bearer token or an X-prefixed header such as `X-API-Key`. Hosted code can receive application variables at runtime.
 - Expose tools directly or let clients discover them using `hub__list_mcps`, `hub__get_mcp`, `hub__list_tools` and `hub__call_tool`.
 - Approve built-in MySQL and Redis writes and designated operations individually. A pending request has not executed. The optional Alibaba Cloud DNS integration uses a separate preview and confirmation flow that an authorized agent can complete.
 - Publish skill instructions or export an agent-specific ZIP with a Python client. Exported bundles reference an environment variable and contain no bearer token.
@@ -47,6 +47,12 @@ For public access, terminate TLS at a reverse proxy and set `PUBLIC_URL` to the 
 ## Connect and operate
 
 Open **MCP 服务** to add a service. Under **Agent 接入**, grant the minimum tools required, preview permissions, and use **接入配置** to issue a token and copy client settings. Connect at `/mcp`. Use **导出 Skill** to get the optional invocation bundle.
+
+Copy permissions from another agent or save a named template. Review the selected environments before saving. Tokens are never copied.
+
+Use **概览** for call trends and latency. **调用日志** searches retained calls and exports the current page as CSV. In **健康检查**, check one target manually or opt in to scheduled checks and in-app alerts. Checking a hosted service starts the uploaded code.
+
+Runtime credentials are encrypted with the connection key and must be re-entered when changing the endpoint, entry point or archive. Only supply them to trusted services. Credential changes revoke existing grants for that service. On upgrade, update and restart the host runner before replacing the app. See the [operator guide in Chinese](GUIDE.md).
 
 Back up PostgreSQL, `store/`, and configuration before upgrades. Protect encryption keys separately. Never remove the database volume during upgrades. Call logs and approval history default to 30 days. Configure `CALL_LOG_RETENTION_DAYS` and `REQUEST_RETENTION_DAYS` independently from 1 to 3650. Administrative audits have no automatic expiry.
 

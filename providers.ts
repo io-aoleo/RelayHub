@@ -12,6 +12,7 @@ import { mkdir, rm, writeFile, readFile, stat, access } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fromBuffer, type Entry } from "yauzl";
 import { z } from "zod";
+import type { Binding } from "./bindings.ts";
 import { Ajv } from "ajv";
 export class Problem extends Error {}
 export const id = () => randomBytes(16).toString("hex");
@@ -43,6 +44,9 @@ export type Item = Omit<z.infer<typeof schema>, "mode"> & {
   mode: z.infer<typeof schema>["mode"] | "builtin";
   id: string;
   artifact?: string;
+  bindings?: Omit<Binding, "value">[];
+  bindingId?: string;
+  grantRevision?: string;
   guide?: string;
   time: number;
   defs: Def[];
@@ -66,7 +70,7 @@ export function checkURL(str: string) {
     throw new Problem("请使用 HTTPS 公共域名及默认端口");
   return u;
 }
-async function remote(str: string, signal: AbortSignal) {
+async function remote(str: string, signal: AbortSignal, values: Binding[]) {
   const u = checkURL(str);
   const records = await lookup(u.hostname, { all: true, family: 4 });
   if (
@@ -93,8 +97,16 @@ async function remote(str: string, signal: AbortSignal) {
       const requestSignal = opts?.signal
         ? AbortSignal.any([signal, opts.signal])
         : signal;
+      // 仅在已验证且禁止重定向的目标请求上添加认证信息。
+      const headers = new Headers(opts?.headers);
+      for (const row of values)
+        headers.set(
+          row.name,
+          row.kind === "bearer" ? "Bearer " + row.value : row.value,
+        );
       return (await safeFetch(u, {
         ...(opts as any),
+        headers,
         dispatcher,
         redirect: "error",
         signal: requestSignal,
@@ -107,6 +119,7 @@ export async function via<T>(
   item: Item,
   fn: (c: Client) => Promise<T>,
   outer?: AbortSignal,
+  values: Binding[] = [],
 ) {
   const timeout = AbortSignal.timeout(32000),
     signal = outer ? AbortSignal.any([timeout, outer]) : timeout;
@@ -116,11 +129,16 @@ export async function via<T>(
   );
   const conn =
     item.mode === "remote"
-      ? await remote(item.url!, signal)
+      ? await remote(item.url!, signal, values)
       : {
           transport: new StdioClientTransport({
             command: process.execPath,
             args: ["bridge.mjs", item.artifact!, item.entry!],
+            env: {
+              RELAYHUB_JOB_ENV: JSON.stringify(
+                Object.fromEntries(values.map((x) => [x.name, x.value])),
+              ),
+            },
             stderr: "ignore",
             maxBufferSize: 2097152,
           }),
@@ -133,7 +151,20 @@ export async function via<T>(
   try {
     signal.throwIfAborted();
     await client.connect(conn.transport, { signal, timeout: 14000 });
-    return await fn(client);
+    const result = await fn(client);
+    // 拦截工具定义和响应中直接回显的长凭据，仍需只接入可信的代码和上游。
+    if (values.length) {
+      const serialized = JSON.stringify(result);
+      if (
+        values.some(
+          (x) =>
+            x.value.length >= 8 &&
+            serialized.includes(JSON.stringify(x.value).slice(1, -1)),
+        )
+      )
+        throw new Problem("上游返回内容包含运行凭据，已拦截");
+    }
+    return result;
   } catch (e) {
     if (e instanceof Problem) throw e;
     console.warn("upstream", item.id, e instanceof Error ? e.name : "error");

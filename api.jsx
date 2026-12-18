@@ -12,10 +12,12 @@ export async function api(
   const headers = { "X-Relay": "1" };
   if (rev !== undefined) headers["If-Match"] = String(rev);
   if (zip) {
-    headers["Content-Type"] = "application/zip";
-    headers["X-Metadata"] = btoa(
-      String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))),
-    );
+    // 凭据和 ZIP 一起放入请求体，避免写进代理可能记录的请求头。
+    headers["Content-Type"] = "application/octet-stream";
+    const info = new TextEncoder().encode(JSON.stringify(data));
+    const size = new DataView(new ArrayBuffer(4));
+    size.setUint32(0, info.length);
+    zip = new Blob([size, info, zip]);
   } else if (data) headers["Content-Type"] = "application/json";
   const r = await fetch("/api/" + path, {
     method,
@@ -214,7 +216,14 @@ export function Login({ children }) {
           fail("首次设置入口已失效或账号已设置。已有账号请直接登录。");
         }
         setState(
-          await api("v1/state", "GET", undefined, undefined, undefined, true),
+          await api(
+            "v1/state?recent=5",
+            "GET",
+            undefined,
+            undefined,
+            undefined,
+            true,
+          ),
         );
       } catch (err) {
         fail(err.message);
@@ -248,7 +257,7 @@ export function Login({ children }) {
         password: data.get("password"),
         remember: data.has("remember"),
       });
-      setState(await api("v1/state"));
+      setState(await api("v1/state?recent=5"));
     } catch (err) {
       fail(err.message);
     } finally {

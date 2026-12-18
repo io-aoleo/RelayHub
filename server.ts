@@ -1,3 +1,11 @@
+import {
+  loadBindings,
+  persistBindings,
+  prepareBindings,
+  type Binding,
+} from "./bindings.ts";
+import { callDetail, mountInsights } from "./insights.ts";
+import { mountHealth } from "./health.ts";
 import { retentionDays } from "./retention.ts";
 import { mountOperations, managed } from "./operations.ts";
 import { connector, execute, defaults } from "./drivers.ts";
@@ -68,6 +76,9 @@ CREATE TABLE IF NOT EXISTS calls(seq bigserial PRIMARY KEY,doc jsonb NOT NULL,cr
 -- 按稳定的 Agent ID 追踪网关使用情况。旧日志只有名称，无法区分改名、重名和后台测试。
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS last_seen timestamptz;
 CREATE INDEX IF NOT EXISTS calls_agent_recent ON calls ((doc->>'agentId'),seq DESC) WHERE doc ? 'agentId';
+CREATE INDEX IF NOT EXISTS calls_time_ms ON calls (((doc->>'time')::bigint) DESC);
+CREATE TABLE IF NOT EXISTS runtime_configs(resource text PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,revision text NOT NULL,encrypted bytea NOT NULL);
+CREATE TABLE IF NOT EXISTS access_templates(id text PRIMARY KEY,name text NOT NULL UNIQUE,doc jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS audits(seq bigserial PRIMARY KEY,operation text,target text,created timestamptz DEFAULT now());
 `);
 await provision(db);
@@ -84,7 +95,7 @@ const items = async (): Promise<Item[]> =>
     (r) => r.doc,
   );
 const identifier = z.string().regex(/^[a-f0-9]{32}$/);
-async function snapshot() {
+async function snapshot(recent = 200) {
   const settings = await first("select * from hub");
   const agents = (
     await db.query(
@@ -97,13 +108,18 @@ async function snapshot() {
     )
   ).rows;
   const logs = (
-    await db.query("SELECT doc FROM calls ORDER BY seq DESC LIMIT 200")
-  ).rows.map((r) => r.doc);
+    await db.query(callDetail + " order by c.seq desc limit $1", [recent])
+  ).rows.map(({ doc, approval }) => ({ ...doc, approval }));
   return {
     workspace: settings.workspace,
     rev: settings.rev,
     agents,
     profiles: await profiles(db),
+    templates: (
+      await db.query("select id,name,doc from access_templates order by name")
+    ).rows.map((r) => ({ id: r.id, name: r.name, ...r.doc })),
+    checks: await healthState(),
+    callLogDays,
     pending: Number(
       (
         await first(
@@ -159,8 +175,11 @@ app.get("/healthz", async (_, res) => {
 app.use("/api", express.json({ limit: "850kb" }));
 const admin = await mountAuth(app, db);
 const submitOperation = mountOperations(admin, db, origin);
-admin.get("/state", async (_, res) =>
-  res.json({ ...(await snapshot()), auth: res.locals.auth }),
+admin.get("/state", async (req, res) =>
+  res.json({
+    ...(await snapshot(req.query.recent === "5" ? 5 : 200)),
+    auth: res.locals.auth,
+  }),
 );
 admin.get("/versions/:id", async (req, res) =>
   res.json(
@@ -215,6 +234,8 @@ admin.post("/settings", async (req, res) => {
   res.json(await snapshot());
 });
 mountConnections(admin, db, change, snapshot, getItem);
+mountInsights(admin, db);
+const healthState = await mountHealth(admin, db, change, snapshot, getItem);
 admin.post("/resources/:id/guide", async (req, res) => {
   const key = identifier.parse(req.params.id);
   const guide = z.string().trim().max(12000).parse(req.body.guide);
@@ -233,7 +254,14 @@ const agentData = z.object({
   name: z.string().trim().min(1).max(36),
   grants: z.array(identifier).max(500),
 });
-admin.post(["/agents", "/agents/:id"], async (req, res) => {
+admin.delete("/templates/:id", async (req, res) => {
+  const key = identifier.parse(req.params.id);
+  await change(req, key, (c) =>
+    c.query("delete from access_templates where id=$1", [key]),
+  );
+  res.json(await snapshot());
+});
+admin.post(["/agents", "/agents/:id", "/templates"], async (req, res) => {
   const data = agentData.parse(req.body);
   const key = req.params.id ? identifier.parse(req.params.id) : id();
   await change(req, key, async (c) => {
@@ -258,6 +286,24 @@ admin.post(["/agents", "/agents/:id"], async (req, res) => {
         ),
       );
     verifyScope(resources, await profiles(c), scope);
+    if (req.path === "/templates") {
+      // 模板只存显式权限和资源版本。保存模板不会修改任何 Agent，也不包含令牌。
+      if (
+        !grants.length ||
+        resources.some((i) => i.kind === "service" && !scope[i.id])
+      )
+        throw new Problem("请先选择要保存的工具或技能");
+      const versions = Object.fromEntries(
+        resources
+          .filter((i) => i.mode !== "builtin")
+          .map((i) => [i.id, i.grantRevision || i.id]),
+      );
+      await c.query(
+        "insert into access_templates(id,name,doc) values($1,$2,$3)",
+        [key, data.name, { grants, scope, lazy: !!data.lazy, versions }],
+      );
+      return;
+    }
     const r = await c.query(
       req.params.id
         ? "update agents set name=$2,grants=$3,scope=$4,lazy=$5 where id=$1"
@@ -316,7 +362,10 @@ admin.delete(["/resources/:id", "/agents/:id"], async (req, res) => {
 let publishing = false;
 admin.post(
   ["/resources", "/resources/:id", "/resources/:id/rollback"],
-  express.raw({ type: "application/zip", limit: "20mb" }),
+  express.raw({
+    type: ["application/zip", "application/octet-stream"],
+    limit: "21mb",
+  }),
   async (req, res) => {
     if (publishing) throw new Problem("已有发布正在处理，稍后再试");
     publishing = true;
@@ -348,11 +397,24 @@ admin.post(
         });
         return res.json({ ...(await snapshot()), updated: key });
       }
-      const raw = Buffer.isBuffer(req.body)
-        ? JSON.parse(
+      let raw = req.body;
+      if (Buffer.isBuffer(req.body)) {
+        if (req.is("application/octet-stream")) {
+          if (req.body.length < 4) throw new Problem("上传格式无效");
+          const len = req.body.readUInt32BE();
+          if (len > 850 * 1024 || len + 4 >= req.body.length)
+            throw new Problem("上传元数据无效");
+          raw = JSON.parse(req.body.subarray(4, 4 + len).toString("utf8"));
+          req.body = req.body.subarray(4 + len);
+        } else {
+          raw = JSON.parse(
             Buffer.from(req.get("X-Metadata") || "", "base64").toString("utf8"),
-          )
-        : req.body;
+          );
+          if (raw?.variables) throw new Problem("请通过请求体提交凭据");
+        }
+        if (req.body.length > 20 * 1024 * 1024)
+          throw new Problem("服务包超过 20 MB");
+      }
       const source: Item | undefined = rollback
         ? (
             await first(
@@ -379,6 +441,7 @@ admin.post(
         defs: [],
         tools: [],
       };
+      let values: Binding[] = [];
       if (i.kind === "skill") {
         if (
           !i.body?.trim() ||
@@ -403,8 +466,16 @@ admin.post(
           if (!i.artifact) throw new Problem("请上传服务包");
         } else if (i.mode === "remote" && i.url) checkURL(i.url);
         else throw new Problem("服务配置无效");
+        // 回滚只恢复代码和定义，历史版本不存凭据。目标变化时阻止复用当前密钥。
+        values = await prepareBindings(
+          db,
+          i,
+          prev,
+          rollback ? undefined : raw.variables,
+        );
         if (
           i.status === "idle" &&
+          (i.bindingId === prev?.bindingId || !i.bindingId) &&
           prev &&
           !fresh &&
           !rollback &&
@@ -412,7 +483,7 @@ admin.post(
           i.url === prev.url
         )
           i.defs = prev.defs;
-        else i.defs = await via(i, (c) => discover(c, i.ns));
+        else i.defs = await via(i, (c) => discover(c, i.ns), undefined, values);
         i.tools = i.defs.map((d) => d.name);
       }
       const changed =
@@ -421,7 +492,10 @@ admin.post(
           prev.url !== i.url ||
           prev.entry !== i.entry ||
           prev.artifact !== i.artifact ||
+          prev.bindingId !== i.bindingId ||
           prev.body !== i.body);
+      // 停用或改名不影响授权快照。换包、换凭据或工具变化时，旧模板需重新核对。
+      i.grantRevision = changed ? id() : prev?.grantRevision || key;
       await change(req, key, async (c) => {
         if (changed)
           await c.query(
@@ -432,6 +506,10 @@ admin.post(
           "insert into resources values($1,$2) on conflict(id) do update set doc=excluded.doc",
           [key, i],
         );
+        if (i.bindingId !== prev?.bindingId)
+          await persistBindings(c, i, values);
+        if (changed)
+          await c.query("delete from service_checks where resource=$1", [key]);
         await c.query(
           "insert into versions(uid,item_id,doc) values($1,$2,$3)",
           [id(), key, i],
@@ -509,7 +587,8 @@ async function call(
     error = "",
     agent = p.key,
     environment = "",
-    version = "";
+    version = "",
+    requestId = "";
   if (running >= 3) return response("调用繁忙，请稍后再试", true);
   running++;
   try {
@@ -575,6 +654,9 @@ async function call(
           !p.digest,
           signal,
         );
+        if (local === "request_status") requestId = String(args.requestId);
+        else if (out?.state === "pending" && typeof out.requestId === "string")
+          requestId = out.requestId;
         return response(JSON.stringify(out));
       }
       const data = await loadConfig(db, profile.id, i.id);
@@ -648,6 +730,7 @@ async function call(
         );
       },
       signal,
+      await loadBindings(db, i),
     );
     if (!("content" in result) || !Array.isArray(result.content))
       throw new Problem("暂不支持多轮上游请求");
@@ -677,6 +760,8 @@ async function call(
           service,
           version,
           agent,
+          source: p.digest ? "agent" : "console",
+          ...(requestId ? { requestId } : {}),
           // 管理台试调没有令牌摘要，保留日志但不计入外部 Agent 活动。
           ...(p.digest ? { agentId: p.key } : {}),
           environment,

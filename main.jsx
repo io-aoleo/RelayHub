@@ -1,3 +1,6 @@
+import { Insights, Logs, approvalName } from "./insights.jsx";
+import { Health, alerts } from "./health.jsx";
+import { Activity } from "lucide-react";
 import { Approvals, Accounts } from "./operations-ui";
 import { api, Login, PasswordSettings } from "./api";
 import React, {
@@ -68,6 +71,7 @@ const navIcons = {
   service: SymbolMCP,
   skill: Blocks,
   agent: Bot,
+  health: Activity,
   log: ScrollText,
   settings: Settings,
 };
@@ -126,7 +130,7 @@ function App({ initial }) {
     let ready = true;
     const refresh = () => {
       if (!modal && !document.hidden)
-        api("v1/state")
+        api("v1/state?recent=5")
           .then((x) => {
             if (ready) {
               set((d) => (x.rev >= d.rev ? { ...d, ...x } : d));
@@ -269,7 +273,7 @@ function App({ initial }) {
             <small>工作台</small>
             {["home", "service", "skill", "agent"].map(nav)}
             <small>管理</small>
-            {["approvals", "log", "settings"].map(nav)}
+            {["approvals", "health", "log", "settings"].map(nav)}
           </nav>
           <div className="bottom">
             <a
@@ -350,7 +354,7 @@ function App({ initial }) {
               onClick={() => open({ type: "notice" })}
             >
               <Bell size={18} />
-              {issues.length > 0 && <b />}
+              {alerts(db).length > 0 && <b />}
             </button>
           </header>
           {storage && (
@@ -365,6 +369,8 @@ function App({ initial }) {
               <Approvals />
             ) : page === "xhs" ? (
               <Accounts />
+            ) : page === "health" ? (
+              <Health />
             ) : page === "log" ? (
               <Logs />
             ) : page === "settings" ? (
@@ -416,7 +422,7 @@ export function CopyButton({ value, caption }) {
     </button>
   );
 }
-function Heading({ title, children, sub }) {
+export function Heading({ title, children, sub }) {
   return (
     <div className="heading">
       <div>
@@ -867,7 +873,7 @@ function Overview() {
     live = srv.filter((i) => serviceState(i, db) === "live");
   return (
     <>
-      <Heading title="概览" sub={db.workspace + " · 自托管"} />
+      <Insights />
       <Gateway />
       <div className="metrics">
         {[
@@ -895,14 +901,23 @@ function Overview() {
     </>
   );
 }
-function LogTable({ rows }) {
+export function LogTable({ rows, detailed = false }) {
   const { open } = useHub();
   return (
-    <div className="panel tableWrap">
+    <div
+      className={"panel tableWrap callTable" + (detailed ? " detailed" : "")}
+    >
       <table>
         <thead>
           <tr>
-            {["调用时间", "Agent", "工具名称", "状态", "耗时"].map((h) => (
+            {[
+              "调用时间",
+              "Agent",
+              ...(detailed ? ["服务 / 环境"] : []),
+              "工具名称",
+              "状态",
+              "耗时",
+            ].map((h) => (
               <th key={h}>{h}</th>
             ))}
           </tr>
@@ -912,6 +927,14 @@ function LogTable({ rows }) {
             <tr key={l.id} onClick={() => open({ type: "log", item: l })}>
               <td>{clock(l.time)}</td>
               <td>{l.agent}</td>
+              {detailed && (
+                <td>
+                  {l.service || "—"}
+                  {l.environment && (
+                    <small className="logSub">{l.environment}</small>
+                  )}
+                </td>
+              )}
               <td>
                 <button className="link">
                   <code>{l.tool}</code>
@@ -922,6 +945,9 @@ function LogTable({ rows }) {
                   <i />
                   {l.error ? "失败" : "成功"}
                 </span>
+                {approvalName(l) && (
+                  <small className="logSub">{approvalName(l)}</small>
+                )}
               </td>
               <td>{l.ms} ms</td>
             </tr>
@@ -930,32 +956,6 @@ function LogTable({ rows }) {
       </table>
       {!rows.length && <div className="empty">没有匹配的调用记录</div>}
     </div>
-  );
-}
-function Logs() {
-  const { db } = useHub(),
-    [q, set] = useState(""),
-    [f, pick] = useState("all");
-  const rows = db.logs.filter(
-    (l) =>
-      [l.tool, l.agent, l.service]
-        .join(" ")
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()) &&
-      (f === "all" || !!l.error === (f === "error")),
-  );
-  return (
-    <>
-      <Heading title="调用日志" sub="最近 200 条调用记录，每 15 秒刷新。">
-        <SearchBox q={q} set={set} hint="搜索 Agent 或工具" />
-        <select value={f} onChange={(e) => pick(e.target.value)}>
-          <option value="all">全部状态</option>
-          <option value="ok">成功</option>
-          <option value="error">失败</option>
-        </select>
-      </Heading>
-      <LogTable rows={rows} />
-    </>
   );
 }
 function Preferences() {

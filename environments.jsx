@@ -1,3 +1,4 @@
+import { AccessPresets } from "./access-presets";
 import { toolsFor } from "./data";
 import { networkOf, networkLabel, isV4 } from "./network.ts";
 import React, { useState, useEffect, useRef } from "react";
@@ -878,6 +879,18 @@ export function Access() {
           ? "首次只加载目录、调用入口和已授权的技能入口。Agent 通过 hub__list_tools 获取必要的工具定义。"
           : "连接时列出所有已授权工具。适合需要直接选择工具的客户端。"}
       </p>
+      <AccessPresets
+        agent={a}
+        access={access}
+        lazy={lazy}
+        apply={(draft, value) => {
+          update(draft);
+          mode(!!value);
+          warn("");
+        }}
+        busy={busy}
+        wait={wait}
+      />
       <h3 className="grantHeading">
         MCP 服务 · 已授权 {services.filter((i) => access[i.id]).length}/
         {services.length}

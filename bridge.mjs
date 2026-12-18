@@ -6,6 +6,7 @@ s.on("connect", () => {
   s.write(
     JSON.stringify({
       job: "run",
+      env: JSON.parse(process.env.RELAYHUB_JOB_ENV || "{}"),
       id: process.argv[2],
       entry: process.argv[3],
     }) + "\n",

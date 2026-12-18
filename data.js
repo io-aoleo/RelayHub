@@ -5,6 +5,7 @@ export const names = {
   skill: "Skills",
   agent: "Agent 接入",
   log: "调用日志",
+  health: "健康检查",
   approvals: "待确认",
   xhs: "小红书账号",
   settings: "系统设置",

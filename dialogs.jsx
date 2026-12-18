@@ -1,3 +1,6 @@
+import { BindingEditor } from "./access-presets";
+import { Notices, CheckOptions } from "./health.jsx";
+import { approvalName, sourceName } from "./insights.jsx";
 import { Review, RedAccount } from "./operations-ui";
 import {
   Connections,
@@ -144,6 +147,7 @@ function Editor() {
     mode = i?.mode || modal.mode,
     skill = kind === "skill",
     host = mode === "host";
+  const [variables, configure] = useState(i?.bindings || []);
   const [zip, setZip] = useState(null);
   const autoFields = useRef({});
   const [paths, rememberPaths] = useState(null);
@@ -345,6 +349,7 @@ function Editor() {
     )
       return warn("请检查入口文件的相对路径及运行时。");
     const data = { ...f, name, ns, desc, ver, kind, mode };
+    if (!skill) data.variables = variables;
     delete data.defs;
     delete data.tools;
     load(true);
@@ -527,6 +532,15 @@ function Editor() {
             </label>
           )}
         </>
+      )}
+      {!skill && (
+        <BindingEditor
+          values={variables}
+          host={host}
+          existing={i?.bindings}
+          change={configure}
+          changed={!!zip || (host ? i?.entry !== f.entry : i?.url !== f.url)}
+        />
       )}
       <label className="check">
         <input
@@ -1074,6 +1088,7 @@ export function Dialogs() {
     go,
     issues,
   } = useHub();
+  if (type === "check-options") return <CheckOptions />;
   if (type === "review") return <Review />;
   if (type === "red-account") return <RedAccount />;
   if (type === "edit") return <Editor />;
@@ -1105,14 +1120,19 @@ export function Dialogs() {
       <Modal title="调用详情">
         <dl>
           {Object.entries({
-            "请求 ID": i.id,
+            "调用 ID": i.id,
+            调用来源: sourceName(i),
+            ...(i.version ? { 版本: i.version } : {}),
+            ...(i.requestId
+              ? { "审批 ID": i.requestId, 审批状态: approvalName(i) }
+              : {}),
             调用时间: clock(i.time),
             Agent: i.agent,
             资源: i.service,
             工具: i.tool,
             ...(i.environment ? { 环境: i.environment } : {}),
             耗时: i.ms + " ms",
-            结果: i.error || "成功",
+            调用结果: i.error || "成功",
           }).map(([k, v]) => (
             <React.Fragment key={k}>
               <dt>{k}</dt>
@@ -1120,27 +1140,26 @@ export function Dialogs() {
             </React.Fragment>
           ))}
         </dl>
-        <div className="hint">仅记录调用元数据，不保存参数和结果。</div>
+        <div className="hint">
+          这里只记录调用信息，不保存参数或返回内容。
+          {i.requestId &&
+            "调用成功只表示请求已处理，实际执行结果请看审批状态。"}
+        </div>
+        {i.requestId && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => go("approvals")}
+          >
+            查看审批记录
+          </button>
+        )}
       </Modal>
     );
   if (type === "notice")
     return (
       <Modal title="通知">
-        {issues.length ? (
-          issues.map((x) => (
-            <button
-              className="notice"
-              key={x.id}
-              onClick={() => open({ type: "detail", item: x })}
-            >
-              <AlertTriangle size={18} />
-              {x.name} 连接异常，点击检查服务
-              <ChevronRight size={16} />
-            </button>
-          ))
-        ) : (
-          <p>暂无异常通知。</p>
-        )}
+        <Notices />
       </Modal>
     );
   if (type === "workspace" || type === "gateway")

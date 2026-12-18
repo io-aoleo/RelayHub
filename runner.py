@@ -6,7 +6,7 @@ import socketserver
 import subprocess
 import threading
 import uuid
-import signal
+import tempfile
 
 ROOT = '/opt/relayhub'
 SOCK = ROOT + '/ipc/runner.sock'
@@ -17,7 +17,8 @@ builds = threading.BoundedSemaphore(1)
 
 def command(obj, name):
     job = obj['job']
-    assert job in ('run', 'node-install', 'py-install')
+    if job not in ('run', 'node-install', 'py-install'):
+        raise ValueError()
     if not re.fullmatch('[a-f0-9]{32}', obj['id']):
         raise ValueError()
     path = ROOT + '/store/' + obj['id'] + '/src'
@@ -41,6 +42,29 @@ def command(obj, name):
         return args+['npm','ci','--ignore-scripts','--omit=dev','--no-fund','--no-audit','--fetch-retries=1']
     return args+['python3','-m','pip','install','--disable-pip-version-check','--no-cache-dir','--require-hashes','--only-binary=:all:','--target=/app/.deps','-r','requirements.txt']
 
+def env_file(values):
+    # 只将业务配置交给运行容器。使用匿名内存文件，避免凭据出现在命令行及磁盘临时文件里。
+    if not isinstance(values, dict) or len(values) > 12:
+        raise ValueError()
+    rows = []
+    for key, value in values.items():
+        if (not re.fullmatch(r'[A-Z][A-Z0-9_]{0,63}', key)
+                or re.match(r'PATH$|HOME$|SHELL$|ENV$|IFS$|BASH|LD_|NODE|PYTHON|DOCKER|RELAYHUB|GLIBC|GCONV|LC_|LANG$|TZ$|TMP|MALLOC', key)
+                or not isinstance(value, str) or not 1 <= len(value) <= 2048
+                or re.search(r'[\x00-\x1f\x7f]', value)):
+            raise ValueError()
+        rows.append(key + '=' + value + '\n')
+    data = ''.join(rows).encode()
+    # 兼容尚未提供 os.memfd_create 的 Python 3 版本。/dev/shm 在 Linux 上是 tmpfs。
+    stream = tempfile.TemporaryFile(dir='/dev/shm')
+    try:
+        stream.write(data)
+        stream.seek(0)
+        return stream
+    except Exception:
+        stream.close()
+        raise
+
 class Handler(socketserver.StreamRequestHandler):
     rbufsize = 0
     def handle(self):
@@ -49,7 +73,7 @@ class Handler(socketserver.StreamRequestHandler):
         name = 'relayhub-job-' + uuid.uuid4().hex
         limit = None
         try:
-            obj = json.loads(self.rfile.readline(1024).decode())
+            obj = json.loads(self.rfile.readline(32768).decode())
             args = command(obj, name)
             run = obj['job']=='run'
             self.connection.settimeout(None)
@@ -58,9 +82,18 @@ class Handler(socketserver.StreamRequestHandler):
                 limit = None
                 self.wfile.write(b'BUSY\n')
                 return
-            proc = subprocess.Popen(args, stdin=self.connection if run else subprocess.DEVNULL,
-                        stdout=self.connection if run else subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,close_fds=True)
+            stream = env_file(obj['env']) if run and obj.get('env') else None
+            try:
+                fd = stream.fileno() if stream else None
+                if fd is not None:
+                    args[2:2] = ['--env-file', '/proc/self/fd/' + str(fd)]
+                proc = subprocess.Popen(args, stdin=self.connection if run else subprocess.DEVNULL,
+                            stdout=self.connection if run else subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,close_fds=True,
+                            pass_fds=(fd,) if fd is not None else ())
+            finally:
+                if stream is not None:
+                    stream.close()
             code = proc.wait(timeout=42 if run else 180)
             if not run:
                 self.wfile.write(b'OK\n' if code == 0 else b'FAILED\n')

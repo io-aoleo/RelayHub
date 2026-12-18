@@ -376,6 +376,12 @@ export function mountConnections(
     const encrypted = await seal(key, resource, data);
     await change(req, key, async (c) => {
       if (changed) await remove(c, resource, oldId!);
+      // 同一目标更新凭据后保留检查计划，并丢弃基于旧凭据的结果。
+      if (oldId && !changed)
+        await c.query(
+          "update service_checks set revision=$2,checked=null,passed=null,ms=null,failures=0,error='' where profile=$1",
+          [key, id()],
+        );
       await c.query(
         `insert into connections(id,resource,alias,label,enabled,encrypted,network) values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set label=excluded.label,enabled=excluded.enabled,encrypted=excluded.encrypted`,
         [
