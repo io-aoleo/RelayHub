@@ -638,6 +638,21 @@ function Detail() {
       ),
   );
   useEffect(() => {
+    if (i.mode === "node") {
+      const op = tool.slice(i.ns.length + 2);
+      input(
+        JSON.stringify(
+          op === "file_write"
+            ? { file: "notes.txt", content: "" }
+            : op === "file_read"
+              ? { file: "notes.txt" }
+              : {},
+          null,
+          2,
+        ),
+      );
+      return;
+    }
     if (!isConnector(i)) return;
     const example = { connection: environments[0]?.alias || "" };
     if (["mysql__select_rows", "mysql__describe_table"].includes(tool))
@@ -881,9 +896,11 @@ function Detail() {
       )}
       <h3>调用测试</h3>
       <p>
-        {isConnector(i) && ["mysql", "redis"].includes(i.ns)
-          ? "查询会立即执行，写入只提交申请。管理员在「待确认」批准后才会执行。"
-          : "将以所选 Agent 的权限实际执行工具，请先确认调用影响。"}
+        {i.mode === "node" && i.tools.includes("file_write")
+          ? "节点文件写入会直接执行，无需审批。测试前请确认目标和内容。"
+          : isConnector(i) && ["mysql", "redis"].includes(i.ns)
+            ? "查询会立即执行，写入只提交申请。管理员在「待确认」批准后才会执行。"
+            : "将以所选 Agent 的权限实际执行工具，请先确认调用影响。"}
       </p>
       <div className="trial">
         <select

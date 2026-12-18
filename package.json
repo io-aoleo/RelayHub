@@ -1,6 +1,6 @@
 {
   "name": "relayhub",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Self-hosted MCP & Skill gateway",
   "scripts": {
     "build": "node build.mjs",

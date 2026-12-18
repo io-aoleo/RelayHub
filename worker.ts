@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { config, execute } from "./drivers.ts";
+import { config, execute, nodeFile } from "./drivers.ts";
 import { prepare } from "./connections.ts";
-import { definitions, offerSchema } from "./node-policy.ts";
+import { definitions, isNodeFile, offerSchema } from "./node-policy.ts";
 import { validate } from "./providers.ts";
 const settings = z.object({
   gateway: z.string().url(),
@@ -103,7 +103,12 @@ async function start() {
         await wait(3000);
         continue;
       }
-      const reply: { id: string; ok: boolean; result?: unknown } = {
+      const reply: {
+        id: string;
+        ok: boolean;
+        result?: unknown;
+        reason?: string;
+      } = {
         id: job.id,
         ok: false,
       };
@@ -115,15 +120,26 @@ async function start() {
           if (!def) throw Error();
           validate(def, job.args);
         }
-        const result = await execute(
-          r.offer.kind,
-          r.data,
-          job.tool,
-          job.tool === "test" ? {} : { ...job.args, connection: r.data.alias },
-        );
-        if (Buffer.byteLength(JSON.stringify(result)) > 700000) throw Error();
-        reply.ok = true;
-        reply.result = job.tool === "test" ? { ok: true } : result;
+        if (r.offer.kind === "ssh" && isNodeFile(job.tool)) {
+          const packet = await nodeFile(r.data, job.tool, job.args);
+          if (packet.error) reply.reason = packet.error;
+          else if (packet.result !== undefined) {
+            reply.ok = true;
+            reply.result = packet.result;
+          }
+        } else {
+          const result = await execute(
+            r.offer.kind,
+            r.data,
+            job.tool,
+            job.tool === "test"
+              ? {}
+              : { ...job.args, connection: r.data.alias },
+          );
+          if (Buffer.byteLength(JSON.stringify(result)) > 700000) throw Error();
+          reply.ok = true;
+          reply.result = job.tool === "test" ? { ok: true } : result;
+        }
       } catch {
         console.warn("任务未完成，请检查工具权限、连接或结果大小");
       }

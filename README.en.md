@@ -50,7 +50,7 @@ Open **MCP 服务** to add a service. Under **Agent 接入**, grant the minimum 
 
 Copy permissions from another agent or save a named template. Review the selected environments before saving. Tokens are never copied.
 
-Use **应用市场** for starter templates and public GitHub imports. **工具搜索** finds tools across services. Skills with missing dependencies stay hidden from the agent. Use **内网节点** to register outbound-only [read-only workers](NODES.md) for SSH, MySQL and Redis. Feishu approval notifications and daily full-instance backups are opt-in. Restore is a host CLI operation.
+Use **应用市场** for starter templates and public GitHub imports. **工具搜索** finds tools across services. Skills with missing dependencies stay hidden from the agent. Use **内网节点** to register outbound-only [workers](NODES.md) for SSH, MySQL and Redis. SSH workers can optionally allow direct UTF-8 text writes in a dedicated directory. The node and the agent must both allow `file_write`. Feishu approval notifications and daily full-instance backups are opt-in. Restore is a host CLI operation.
 
 Use **概览** for call trends and latency. **调用日志** searches retained calls and exports the current page as CSV. In **健康检查**, check one target manually or opt in to scheduled checks and in-app alerts. Checking a hosted service starts the uploaded code.
 

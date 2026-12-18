@@ -933,7 +933,7 @@ CREATE TABLE IF NOT EXISTS audits(seq bigserial PRIMARY KEY,operation text,targe
       const p = { key: auth.id, digest };
       const handler = createMcpHandler(() => {
         const s = new Server(
-          { name: "relayhub", version: "2.0.0" },
+          { name: "relayhub", version: "2.1.0" },
           { capabilities: { tools: {} } },
         );
         s.setRequestHandler("tools/list", async (request) => {

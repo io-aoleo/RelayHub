@@ -54,6 +54,9 @@ export const label = (item) =>
 export const skillTools = ["hub__list_skills", "hub__read_skill"];
 export const isConnector = (i) =>
   i.mode === "builtin" && ["ssh", "mysql", "redis", "xhs"].includes(i.ns);
+// 与网关一致，历史整组授权不包含节点的直接写入。
+export const defaultTools = (i) =>
+  i.mode === "node" ? i.tools.filter((t) => t !== "file_write") : i.tools;
 export const routesFor = (agent, items, profiles = []) => {
   const granted = items.filter(
     (i) => agent?.grants.includes(i.id) && i.status === "live",
@@ -70,7 +73,7 @@ export const routesFor = (agent, items, profiles = []) => {
                 p.resource === i.id &&
                 x?.environments?.[p.id]?.includes(t),
             )
-          : !x || x.tools?.includes(t),
+          : (x ? x.tools : defaultTools(i))?.includes(t),
       );
       return visible.map((t) => qualified(i, t));
     });

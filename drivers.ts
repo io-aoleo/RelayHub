@@ -419,7 +419,11 @@ async function ssh(
         return;
       }
       client.exec(
-        payload ? "relayhub-ops-v1" : commands[action],
+        payload
+          ? action === "node-files"
+            ? "python3 -I -B relayhub-workspace/relayhub-files.py"
+            : "relayhub-ops-v1"
+          : commands[action],
         (err, stream) => {
           if (err) {
             reject(err);
@@ -445,7 +449,14 @@ async function ssh(
                 reject(new Problem("响应超出限制"));
               else if (code === 0)
                 resolve(Buffer.concat(chunks).toString("utf8").trim());
-              else reject(new Problem("主机未能执行此只读命令"));
+              else
+                reject(
+                  new Problem(
+                    action === "node-files"
+                      ? "节点文件接口不可用"
+                      : "主机未能执行此只读命令",
+                  ),
+                );
               client.end();
             });
         },
@@ -716,6 +727,29 @@ export const execute = (
       ? mysql(host, c, action, args, s)
       : redis(host, c, action, args, s);
   }, outer);
+
+// 仅由节点调用，使用既有主机指纹校验。文件名和正文通过标准输入发送，不能改变命令。
+export async function nodeFile(
+  c: Config,
+  tool: string,
+  args: Record<string, unknown>,
+) {
+  if (!["file_list", "file_read", "file_write"].includes(tool))
+    throw new Problem("节点文件工具不可用");
+  const packet = JSON.stringify({ tool, args }) + "\n";
+  if (Buffer.byteLength(packet) > 160000) throw new Problem("提交内容太长");
+  return run(async (signal) => {
+    const raw = await ssh(
+      await address(c.host),
+      c.port,
+      signal,
+      c,
+      "node-files",
+      packet,
+    );
+    return JSON.parse(raw) as { result?: unknown; error?: string };
+  });
+}
 
 export async function invokeHost(
   c: Config,

@@ -65,6 +65,9 @@ export function permits(a: Agent, i: Item, name: string, profileId?: string) {
   const access = a.scope[i.id];
   if (connector(i))
     return !!profileId && !!access?.environments?.[profileId]?.includes(name);
+  // 旧的整组授权不自动获得写能力，必须明确勾选节点的 file_write。
+  if (i.mode === "node" && name === "file_write")
+    return !!access?.tools?.includes(name);
   return !access || !!access.tools?.includes(name);
 }
 function hub(

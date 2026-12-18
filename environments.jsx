@@ -1,5 +1,5 @@
 import { AccessPresets } from "./access-presets";
-import { toolsFor } from "./data";
+import { defaultTools, toolsFor } from "./data";
 import { networkOf, networkLabel, isV4 } from "./network.ts";
 import React, { useState, useEffect, useRef } from "react";
 import { Plus, ChevronRight, ShieldCheck, Check } from "lucide-react";
@@ -730,14 +730,19 @@ function EnvironmentGrants({ item, list, entry, apply }) {
 
 function ToolSet({ item, selected, set, title, sub }) {
   const { dbTools, reads, isWrite } = toolGroups(item);
+  const direct = item.mode === "node" && item.tools.includes("file_write");
   return (
     <div className="toolSet">
       <div className="envTitle">
         <div>
           <b>{title}</b> <small>{sub}</small>
         </div>
-        {dbTools && (
-          <button className="link" type="button" onClick={() => set(reads)}>
+        {(dbTools || direct) && (
+          <button
+            className="link"
+            type="button"
+            onClick={() => set(direct ? defaultTools(item) : reads)}
+          >
             仅读取
           </button>
         )}
@@ -755,6 +760,12 @@ function ToolSet({ item, selected, set, title, sub }) {
               : "全选"}
         </button>
       </div>
+      {direct && selected.includes("file_write") && (
+        <div className="dbAccessNote">
+          该 Agent 可在此主机的 relayhub-workspace
+          中直接新建和替换文本文件，无需审批。
+        </div>
+      )}
       {dbTools && selected.some(isWrite) && (
         <div className="dbAccessNote">
           写操作提交后需在「待确认」中批准。
@@ -780,6 +791,9 @@ function ToolSet({ item, selected, set, title, sub }) {
             <span>
               <code>{t.name}</code>
               {isWrite(t.name) && <span className="writeBadge">需批准</span>}
+              {direct && t.name === "file_write" && (
+                <span className="writeBadge">直接写入</span>
+              )}
               <small>{t.description}</small>
             </span>
           </label>
@@ -808,7 +822,8 @@ export function Access() {
         .filter((i) => a?.grants.includes(i.id))
         .map((i) => [
           i.id,
-          a.scope?.[i.id] || (i.kind === "skill" ? {} : { tools: i.tools }),
+          a.scope?.[i.id] ||
+            (i.kind === "skill" ? {} : { tools: defaultTools(i) }),
         ]),
     ),
   );

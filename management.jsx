@@ -376,7 +376,7 @@ export function CreateNode() {
             value={name}
             required
             maxLength={40}
-            placeholder="例如 办公网只读节点"
+            placeholder="例如 办公网络节点"
             onChange={(e) => set(e.target.value)}
           />
         </label>
@@ -424,6 +424,11 @@ function Offer({ node, offer, online }) {
       <div>
         <strong>{offer.label}</strong> · {offer.kind} · {offer.alias}
         <small>{offer.tools.join("、")}</small>
+        {offer.tools.includes("file_write") && (
+          <small className="errorText">
+            授权 file_write 后可直接写入专用目录，无需审批。
+          </small>
+        )}
       </div>
       {item ? (
         <button className="link" onClick={() => open({ type: "detail", item })}>
@@ -472,8 +477,9 @@ export function Nodes() {
           接入步骤
         </h2>
         <p>
-          在内网机安装 Node.js 24 和项目依赖，配置允许读取的 MySQL、Redis 或 SSH
-          连接。节点上线后核对工具并填写服务标识。变更目标需重新发布。
+          在内网机安装 Node.js 24 和项目依赖，配置允许使用的 MySQL、Redis 或 SSH
+          连接。SSH
+          文件读写仅限专用目录。节点上线后核对工具并填写服务标识，变更目标需重新发布。
         </p>
         <a
           href="https://github.com/io-aoleo/RelayHub/blob/main/NODES.md"

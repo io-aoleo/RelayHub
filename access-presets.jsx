@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { isConnector, toolsFor } from "./data";
+import { defaultTools, isConnector, toolsFor } from "./data";
 import { useHub } from "./main";
 
 // 来源可能早于服务重发或连接替换。整份拒绝失效的快照，防止空范围意外变成全部工具。
@@ -36,7 +36,7 @@ function preview(source, db) {
       }
       access[key] = entry;
     } else {
-      const names = entry?.tools || i.tools;
+      const names = entry?.tools || defaultTools(i);
       if (!names.length || names.some((n) => !i.tools.includes(n))) return;
       access[key] = { tools: names };
       lines.push(i.name + "　" + names.join("、"));

@@ -106,7 +106,23 @@ export async function mountNodes(
     if (!job || job.node !== node || !job.sent) return res.sendStatus(410);
     if (req.body.ok === true && req.body.result !== undefined)
       job.finish(undefined, req.body.result);
-    else job.finish("节点执行失败，请核对本地连接和工具权限");
+    else if (job.offer.kind === "ssh" && job.tool.startsWith("file_")) {
+      // 仅使用固定错误码，不把节点的原始异常、文件内容或连接信息带入调用日志。
+      const reasons = new Map([
+        ["exists", "同名文件已存在。核对原文后可传 replace=true 直接替换"],
+        ["missing", "专用目录中没有该文件"],
+        ["changed", "写入期间文件已变化，请重新读取"],
+        ["limit", "单个文件最多 24000 字符且不超过 32 KiB"],
+        ["sensitive", "请勿在专用目录中存放凭据"],
+        ["invalid", "请检查专用目录、文件名和 UTF-8 文本格式"],
+      ]);
+      job.finish(
+        reasons.get(req.body.reason) ||
+          (job.tool === "file_write"
+            ? "未确认写入结果，请先读取核对，不要盲目重试"
+            : "节点文件操作失败，请检查工作目录"),
+      );
+    } else job.finish("节点执行失败，请核对本地连接和工具权限");
     res.json({ ok: true });
   });
   admin.post("/nodes", async (req, res) => {
@@ -151,7 +167,14 @@ export async function mountNodes(
         nodeId: node,
         offer,
         desc:
-          row.name + " · " + offer.kind + " · " + offer.alias + "（内网只读）",
+          row.name +
+          " · " +
+          offer.kind +
+          " · " +
+          offer.alias +
+          (offer.tools.includes("file_write")
+            ? "（专用目录直接读写）"
+            : "（内网只读）"),
         time: Date.now(),
         ver: "1.0",
         status: "live",
@@ -212,7 +235,15 @@ export async function mountNodes(
       signal?.throwIfAborted();
       const key = id();
       return new Promise<unknown>((resolve, reject) => {
-        const timeout = setTimeout(() => finish("节点响应超时"), 22000);
+        const timeout = setTimeout(
+          () =>
+            finish(
+              tool === "file_write" && queue.get(key)?.sent
+                ? "节点响应超时，写入结果未知，请先读取核对"
+                : "节点响应超时",
+            ),
+          22000,
+        );
         const abort = () => finish("节点调用已取消");
         function finish(error?: string, result?: unknown) {
           clearTimeout(timeout);
