@@ -252,7 +252,7 @@ function target(c: Config) {
     c.alias,
   ]);
 }
-function prepare(ns: Kind, d: Config, old?: Config) {
+export function prepare(ns: Kind, d: Config, old?: Config) {
   checkAddress(d.host);
   const ssh = ns === "ssh",
     redis = ns === "redis";

@@ -2,11 +2,11 @@
 
 [简体中文](README.md) · [Package format](MCP-IMPORT.md) · [Apache-2.0](LICENSE)
 
-RelayHub is a self-hosted MCP gateway with a Chinese-language admin console. Give an agent one Streamable HTTP endpoint and an individual token. Choose which environments, tools and Markdown skills it can access. The current release supports one administrator.
+RelayHub is a self-hosted MCP gateway with a Chinese-language admin console. Give an agent one Streamable HTTP endpoint and an individual token. Choose which environments, tools and Markdown skills it can access. The instance owner can create separate workspaces for trusted teammates. Each manages their own connections, agents, skills and private network workers.
 
 For example, let a coding assistant inspect staging tables and check memory on two hosts. Keep production out of its grants. If it needs to update a row, grant the specific write tool and review the requested change in the console.
 
-- Upload Node.js or Python ZIPs. A host runner launches a short-lived container per call with networking disabled at runtime. Alternatively connect a public HTTPS MCP endpoint. You can provide a Bearer token or an X-prefixed header such as `X-API-Key`. Hosted code can receive application variables at runtime.
+- Upload Node.js or Python ZIPs. A host runner launches a short-lived container per call with direct networking disabled. An optional Unix socket forwards HTTPS requests to explicitly allowed public domains. Alternatively connect a public HTTPS MCP endpoint. You can provide a Bearer token or an X-prefixed header such as `X-API-Key`. Hosted code can receive application variables at runtime.
 - Expose tools directly or let clients discover them using `hub__list_mcps`, `hub__get_mcp`, `hub__list_tools` and `hub__call_tool`.
 - Approve built-in MySQL and Redis writes and designated operations individually. A pending request has not executed. The optional Alibaba Cloud DNS integration uses a separate preview and confirmation flow that an authorized agent can complete.
 - Publish skill instructions or export an agent-specific ZIP with a Python client. Exported bundles reference an environment variable and contain no bearer token.
@@ -46,9 +46,11 @@ For public access, terminate TLS at a reverse proxy and set `PUBLIC_URL` to the 
 
 ## Connect and operate
 
-Open **MCP 服务** to add a service. Under **Agent 接入**, grant the minimum tools required, preview permissions, and use **接入配置** to issue a token and copy client settings. Connect at `/mcp`. Use **导出 Skill** to get the optional invocation bundle.
+Open **MCP 服务** to add a service. Under **Agent 接入**, grant the minimum tools required, preview permissions, and use **接入配置** to issue a token and copy client settings. Copy the displayed URL. The original workspace uses `/mcp` and other workspaces use `/w/<id>/mcp`. Rotation can keep the previous token valid for up to 24 hours within its original lifetime. Use **导出 Skill** to get the optional invocation bundle.
 
 Copy permissions from another agent or save a named template. Review the selected environments before saving. Tokens are never copied.
+
+Use **应用市场** for starter templates and public GitHub imports. **工具搜索** finds tools across services. Skills with missing dependencies stay hidden from the agent. Use **内网节点** to register outbound-only [read-only workers](NODES.md) for SSH, MySQL and Redis. Feishu approval notifications and daily full-instance backups are opt-in. Restore is a host CLI operation.
 
 Use **概览** for call trends and latency. **调用日志** searches retained calls and exports the current page as CSV. In **健康检查**, check one target manually or opt in to scheduled checks and in-app alerts. Checking a hosted service starts the uploaded code.
 

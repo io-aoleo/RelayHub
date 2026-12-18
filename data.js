@@ -1,6 +1,9 @@
 export const statuses = { live: "运行中", idle: "已停用", error: "异常" };
 export const names = {
   home: "概览",
+  market: "应用市场",
+  finder: "工具搜索",
+  nodes: "内网节点",
   service: "MCP 服务",
   skill: "Skills",
   agent: "Agent 接入",
@@ -43,9 +46,11 @@ export const qualified = (item, t) => item.ns + "__" + t;
 export const label = (item) =>
   item.kind === "skill"
     ? "Skill"
-    : item.mode === "remote"
-      ? "远程接入"
-      : "本地上传";
+    : item.mode === "node"
+      ? "内网节点"
+      : item.mode === "remote"
+        ? "远程接入"
+        : "本地上传";
 export const skillTools = ["hub__list_skills", "hub__read_skill"];
 export const isConnector = (i) =>
   i.mode === "builtin" && ["ssh", "mysql", "redis", "xhs"].includes(i.ns);
@@ -69,12 +74,23 @@ export const routesFor = (agent, items, profiles = []) => {
       );
       return visible.map((t) => qualified(i, t));
     });
+  const ready = new Set(names);
+  const skills = granted.filter((i) => i.kind === "skill");
+  let before;
+  do {
+    before = ready.size;
+    for (const skill of skills) {
+      if ((skill.dependencies || []).every((d) => ready.has(d)))
+        ready.add("skill:" + skill.ns);
+    }
+  } while (ready.size !== before);
   return [
     "hub__list_mcps",
+    "hub__search_tools",
     "hub__get_mcp",
     "hub__list_tools",
     ...(agent?.lazy ? ["hub__call_tool"] : names),
-    ...(granted.some((i) => i.kind === "skill") ? skillTools : []),
+    ...(skills.some((i) => ready.has("skill:" + i.ns)) ? skillTools : []),
   ].sort();
 };
 

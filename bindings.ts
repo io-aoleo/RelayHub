@@ -75,7 +75,8 @@ export async function prepareBindings(
     prev &&
     prev.url === item.url &&
     prev.artifact === item.artifact &&
-    prev.entry === item.entry;
+    prev.entry === item.entry &&
+    JSON.stringify(prev.domains || []) === JSON.stringify(item.domains || []);
   const existing = same && values.length ? await loadBindings(db, prev) : [];
   const names = new Set<string>();
   for (const row of values) {

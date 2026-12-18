@@ -1,6 +1,8 @@
 import { UserRound, KeyRound, Eye, EyeOff, ArrowRight } from "lucide-react";
 import React, { useState, useEffect } from "react";
 import { Brand } from "./art";
+// 其他标签页切换账号时，拒绝把当前表单提交到另一个工作区。
+let workspace;
 export async function api(
   path,
   method = "GET",
@@ -10,6 +12,7 @@ export async function api(
   initial = false,
 ) {
   const headers = { "X-Relay": "1" };
+  if (workspace && path.startsWith("v1/")) headers["X-Workspace"] = workspace;
   if (rev !== undefined) headers["If-Match"] = String(rev);
   if (zip) {
     // 凭据和 ZIP 一起放入请求体，避免写进代理可能记录的请求头。
@@ -34,6 +37,8 @@ export async function api(
     if (r.status === 401 && path !== "login") location.reload();
     throw new Error(result.error || "请求失败");
   }
+  if (path.startsWith("v1/state") && result.auth)
+    workspace = result.auth.workspaceId;
   return result;
 }
 const setup = location.hash === "#setup";

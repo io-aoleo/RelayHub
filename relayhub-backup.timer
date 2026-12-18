@@ -1,0 +1,8 @@
+[Unit]
+Description=Check RelayHub backup schedule
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+Unit=relayhub-backup.service
+[Install]
+WantedBy=timers.target

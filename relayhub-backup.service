@@ -1,0 +1,10 @@
+[Unit]
+Description=RelayHub scheduled backup
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/relayhub/backup.py scheduled
+Nice=15
+IOSchedulingClass=idle
+UMask=0077
+TimeoutStartSec=3600

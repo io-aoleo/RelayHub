@@ -87,6 +87,15 @@ function hub(
 const ns = { mcp: { type: "string", description: "服务标识，例如 mysql" } };
 const directory = [
   hub(
+    "search_tools",
+    "跨服务搜索已授权的工具名、用途和环境。根据结果的 mcp 查看完整定义。",
+    {
+      query: { type: "string", minLength: 1, maxLength: 128 },
+      cursor: { type: "integer", minimum: 0, maximum: 100000 },
+    },
+    ["query"],
+  ),
+  hub(
     "list_mcps",
     "列出已授权的 MCP 服务、用途、可用环境及网络类型。private 表示网关侧内网，public 表示公网。可按内网或公网搜索。",
     { query: { type: "string", maxLength: 128 } },
@@ -116,7 +125,7 @@ export function buildCatalog(
   const allowed = items.filter(
     (i) => i.status === "live" && agent.grants.includes(i.id),
   );
-  const skills = allowed.filter((i) => i.kind === "skill");
+  const grantedSkills = allowed.filter((i) => i.kind === "skill");
   const mcps = allowed
     .filter((i) => i.kind === "service")
     .map((i) => {
@@ -192,18 +201,71 @@ export function buildCatalog(
     })
     .filter((m) => m.tools.length);
   const direct = mcps.flatMap((m) => m.tools);
+  // 依赖不自动扩权。只把工具和下游技能均已可用的技能放进 Agent 目录。
+  const ready = new Set(direct.map((t) => t.name));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const skill of grantedSkills) {
+      const key = "skill:" + skill.ns;
+      if (!ready.has(key) && skill.dependencies?.some((d) => !ready.has(d)))
+        continue;
+      if (!ready.has(key)) {
+        ready.add(key);
+        changed = true;
+      }
+    }
+  }
+  const skills = grantedSkills.filter((i) => ready.has("skill:" + i.ns));
+  const blocked = grantedSkills
+    .filter((i) => !ready.has("skill:" + i.ns))
+    .map((i) => ({
+      name: i.name,
+      missing: i.dependencies!.filter((d) => !ready.has(d)),
+    }));
   const tools = [
     ...directory,
     ...(agent.lazy ? [dispatch] : direct),
     ...(skills.length ? skillTools : []),
   ].sort((a, b) => a.name.localeCompare(b.name));
-  return { agent, skills, tools, mcps, direct };
+  return { agent, skills, tools, mcps, direct, blocked };
 }
 export function describe(
   cat: ReturnType<typeof buildCatalog>,
   name: string,
   args: Record<string, unknown>,
 ) {
+  if (name === "hub__search_tools") {
+    const terms = String(args.query).toLowerCase().trim().split(/\s+/);
+    const matches = cat.mcps.flatMap(({ info, tools }) =>
+      tools
+        .filter((t) => {
+          const haystack = [
+            info.title,
+            info.description,
+            t.name,
+            t.description,
+            JSON.stringify(
+              (t.inputSchema.properties as any)?.connection?.enum || [],
+            ),
+          ]
+            .join(" ")
+            .toLowerCase();
+          return terms.every((s) => haystack.includes(s));
+        })
+        .map((t) => ({
+          mcp: info.mcp,
+          name: t.name,
+          description: t.description?.slice(0, 512),
+        })),
+    );
+    const offset = Number(args.cursor || 0);
+    return {
+      total: matches.length,
+      tools: matches.slice(offset, offset + 20),
+      ...(matches.length > offset + 20 ? { nextCursor: offset + 20 } : {}),
+    };
+  }
   if (name === "hub__list_mcps") {
     const q = String(args.query || "").toLowerCase();
     return cat.mcps
@@ -230,4 +292,24 @@ export function describe(
     tools: m.tools.slice(offset, offset + 20),
     ...(offset + 20 < m.tools.length ? { nextCursor: offset + 20 } : {}),
   };
+}
+
+export function checkDependencies(item: Item, others: Item[]) {
+  const deps = new Map<string, string[]>();
+  for (const i of [...others.filter((x) => x.id !== item.id), item]) {
+    if (i.kind === "skill") deps.set("skill:" + i.ns, i.dependencies || []);
+    else for (const t of i.tools) deps.set(i.ns + "__" + t, []);
+  }
+  const exploring = new Set<string>(),
+    done = new Set<string>();
+  function visit(key: string) {
+    if (exploring.has(key)) throw new Problem("技能依赖不能形成循环");
+    if (done.has(key)) return;
+    if (!deps.has(key)) throw new Problem("依赖已移除，请检查 " + key);
+    exploring.add(key);
+    for (const next of deps.get(key)!) visit(next);
+    exploring.delete(key);
+    done.add(key);
+  }
+  visit("skill:" + item.ns);
 }

@@ -61,10 +61,36 @@ Compress-Archive -LiteralPath main.py -DestinationPath count.zip
 
 ## 05 运行边界
 
-- 上传的服务按调用启动。依赖安装阶段可下载依赖，运行阶段禁用网络。项目目录只读，可临时写入 `/tmp`，空间 40 MiB。不要依赖本机路径、宿主机密钥或跨调用的进程内状态。
+- 上传的服务按调用启动。依赖安装阶段可下载依赖，运行阶段默认禁用网络。项目目录只读，可临时写入 `/tmp`，空间 40 MiB。不要依赖本机路径、宿主机密钥或跨调用的进程内状态。
 - 在上传窗口添加运行环境变量，例如 `APP_KEY`。只允许大写业务变量名。变量在读取工具清单和调用时注入，依赖安装阶段无法读取。更换 ZIP 或入口时请重填或移除变量。仅向可信服务提供凭据。
 - 本机部署的每个运行容器限制为 160 MiB 内存、0.55 CPU 和 48 个进程。最多并行运行两个容器，同一时刻只安装一个项目的依赖。
 - 上游连接超时 14 秒，工具调用超时 26 秒，连接、重新发现和执行合计有 32 秒总时限。建议使单次响应明显小于 2 MiB。需要长时间运行时请拆分工具任务。
+
+### 允许指定 HTTPS 请求
+
+在「上传 MCP」填写允许访问的 HTTPS 域名，每行一个，最多 8 个。例如 `api.example.com` 仅匹配该域名，不含子域名。留空时不提供套接字。改变域名后需重新填写运行凭据并核对授权。该策略仅适用于运行期，安装依赖仍需联网。
+
+容器仍使用 [Docker 的 none 网络](https://docs.docker.com/engine/network/drivers/none/)。程序需主动连接 `RELAYHUB_HTTPS_SOCKET` 指向的 Unix 套接字，普通 `fetch` 或 `requests` 不会自动转发。每次连接写入一行 UTF-8 JSON，读取一行响应。下面的 Python 代码可放在工具处理函数中。
+
+```python
+import json
+import os
+import socket
+
+def fetch_summary():
+    request = {"url": "https://api.example.com/summary", "method": "GET"}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(12)
+        client.connect(os.environ["RELAYHUB_HTTPS_SOCKET"])
+        client.sendall((json.dumps(request) + "\n").encode())
+        with client.makefile("r", encoding="utf-8") as response:
+            result = json.loads(response.readline())
+    if result.get("status") != 200:
+        raise RuntimeError("查询未成功")
+    return result["body"]
+```
+
+只允许公网 IPv4、HTTPS 443 和精确域名。网关不跟随重定向。`method` 可用 GET、POST、PUT、PATCH 或 DELETE，`headers` 支持 Accept、Authorization、Content-Type、X-API-Key 和 User-Agent。`body` 为字符串。响应含 `status` 和 UTF-8 文本 `body`，拒绝或连接失败时返回 `error`。每次运行最多 16 条连接、同时 3 条，每个上游请求限 10 秒，响应体限 1 MiB。受信任域名仍能收到程序主动发送的参数和密钥，请先审查程序。
 
 ## 06 远程接入
 

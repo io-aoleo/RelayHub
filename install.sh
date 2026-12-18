@@ -24,6 +24,9 @@ systemctl daemon-reload
 systemctl enable relayhub-runner
 systemctl restart relayhub-runner
 docker compose up -d
+install -m 644 relayhub-backup.service relayhub-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now relayhub-backup.timer
 for i in $(seq 1 45); do if curl --max-time 3 -fsS http://127.0.0.1:18493/healthz 2>/dev/null; then echo " RelayHub ready";exit 0; fi; sleep 2; done
 docker compose logs --tail=20 app
 exit 1

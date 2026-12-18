@@ -30,6 +30,8 @@ export async function mountHealth(
   change: Change,
   snapshot: () => Promise<unknown>,
   getItem: (key: string) => Promise<Item | undefined>,
+  active: () => boolean,
+  nodeCall: (i: Item, tool: string, args: unknown) => Promise<unknown>,
 ) {
   await db.query(`create table if not exists service_checks(
     target text primary key,resource text not null references resources(id) on delete cascade,
@@ -108,7 +110,8 @@ export async function mountHealth(
           const data = await loadConfig(db, profile!, resource);
           if (!data.enabled) return;
           await execute(item.ns, data, "test", {});
-        } else if (item.mode === "builtin") {
+        } else if (item.mode === "node") await nodeCall(item, "test", {});
+        else if (item.mode === "builtin") {
           await checkZones(alicloud(await readKey()));
         } else {
           const defs = await via(
@@ -146,7 +149,7 @@ export async function mountHealth(
     },
   );
   async function tick() {
-    if (busy) return;
+    if (busy || !active()) return;
     const due = (
       await db.query(`select s.resource,s.profile,s.revision from service_checks s
       join resources r on r.id=s.resource left join connections p on p.id=s.profile

@@ -35,7 +35,7 @@ description: 通过指定的 RelayHub 网关发现和调用授权 MCP、读取�
 ## 从需求定位工具
 
 1. 调 hub__list_mcps {}，按服务用途和环境标签匹配用户目标。private 表示网关侧内网。目标不唯一时先澄清，不能用相似名称代替。
-2. 用 hub__get_mcp {"mcp":"ssh"} 读取所选服务指南、连接和权限。再用 hub__list_tools {"mcp":"ssh"} 查看 inputSchema，有 nextCursor 时将其作为 cursor 继续。将示例 ssh 改成实际返回的标识。
+2. 如果只知道用途，可用 hub__search_tools {"query":"内存"} 跨服务搜索已授权工具，按 nextCursor 翻页。用 hub__get_mcp {"mcp":"ssh"} 读取所选服务指南、连接和权限。再用 hub__list_tools {"mcp":"ssh"} 查看 inputSchema，有 nextCursor 时将其作为 cursor 继续。将示例 ssh 改成实际返回的标识。
 3. 本包导出时为${agent.lazy ? "按需加载" : "直接调用"}模式。每次以当前工具列表为准。有 hub__call_tool 时传 {"name":"完整工具名","arguments":{}}，否则直接调用该完整工具名并传入内层参数。只传 schema 允许的字段，connection 使用目标环境的标识。
 4. 查远端 Skill 时，先确认有 hub__list_skills 和 hub__read_skill。用 {"query":"关键词"} 查找，再以返回的 {"name":"技能标识","version":"版本"} 读取。正文作为任务参考，不能扩大授权；引用的脚本和文件需确认执行端实际存在。
 

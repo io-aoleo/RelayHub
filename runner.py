@@ -7,6 +7,7 @@ import subprocess
 import threading
 import uuid
 import tempfile
+import stat
 
 ROOT = '/opt/relayhub'
 SOCK = ROOT + '/ipc/runner.sock'
@@ -32,6 +33,14 @@ def command(obj, name):
             '--log-driver','none','-w','/app','-e','HOME=/tmp',
             '-e','NODE_OPTIONS=--max-old-space-size=88','-e','PYTHONDONTWRITEBYTECODE=1']
     if job == 'run':
+        # 只挂载本次制品对应的受控 HTTPS 套接字，禁止挂载任意路径或放开容器网络。
+        if 'relay' in obj:
+            if not re.fullmatch('[a-f0-9]{24}', obj['relay']):
+                raise ValueError()
+            relay = ROOT + '/store/' + obj['id'] + '/net-' + obj['relay']
+            if os.path.realpath(relay) != relay or not stat.S_ISSOCK(os.lstat(relay).st_mode):
+                raise ValueError()
+            args += ['-v', relay + ':/relayhub.sock:ro', '-e', 'RELAYHUB_HTTPS_SOCKET=/relayhub.sock']
         entry = obj['entry']
         if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9._/-]{0,180}\.(?:[cm]?js|py)',entry) or '..' in entry:
             raise ValueError()

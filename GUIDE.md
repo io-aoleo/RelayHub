@@ -45,9 +45,49 @@ node create-setup.mjs RelayHub-Setup.html | ssh -T my-server "cd /opt/relayhub &
 ## 从旧版升级
 
 1. 先按上节备份。保留 `.env`、`store/`、`secure/` 与原有数据库卷。遗失 `secure/connections/key` 会导致已有连接和运行凭据无法解密。
-2. 将新版源码和 `dist/` 同步到安装目录，核对 `docker compose config --quiet`，运行 `docker compose build app`。首次启动会在 PostgreSQL 新建检查、授权模板及运行配置表，并为调用时间建索引。日志量大时应预留建索引时间。
+2. 将新版源码和 `dist/` 同步到安装目录，核对 `docker compose config --quiet`，运行 `docker compose build app`。首次启动会在 PostgreSQL 新建检查、授权模板及运行配置表，增加工作区目录、节点、通知和备份计划表，为令牌添加轮换字段，并为调用时间建索引。日志量大时应预留建索引时间。
 3. 等正在执行的任务结束后，先运行 `systemctl restart relayhub-runner`，再执行 `docker compose up -d --no-deps app`。运行器必须一起更新才能向托管容器传递变量。更新期间网关短暂不可用。
 4. 用 `curl -fsS http://127.0.0.1:18493/healthz` 检查应用和数据库，再到「权限预览」核对现有授权。定时检查初始关闭。
+5. 安装计划检查器。它每 5 分钟查看是否有任务，默认不创建定时备份。
+
+```sh
+install -m 644 relayhub-backup.service relayhub-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now relayhub-backup.timer
+```
+
+## 工作区与备份
+
+原管理员在「系统设置 → 用户与工作区」创建或停用账号。新用户登录后有自己的服务、版本、连接、运行凭据、Agent、审批、节点和日志。停用会清除该用户的控制台会话并拒绝网关和节点请求，保留数据。重新启用前请先检查原有授权，停用不撤销未过期的令牌。
+
+原工作区继续用 `/mcp`。其他账号从「接入配置」复制完整的 `/w/工作区ID/mcp` 地址。反向代理应转发整个站点，包括 `/w/` 和 `/node/`。每个工作区独立使用一个 PostgreSQL schema，实例共享主机、运行器、存储和加密主密钥。仅向可信团队成员开通账号。服务器运维人员可接触全实例数据。
+
+「系统设置 → 整机应用备份」仅实例管理员可见。点「备份一次」会排队等待宿主机检查。每日计划默认关闭，按 UTC 设置，例如果想在北京时间凌晨 3 点运行，选 UTC 19 点。成功后按计划保留最近 1 至 90 份，默认 7 份。手工创建的同类包也参与轮换。
+
+备份目录为 `/opt/relayhub/backups/automatic/`，包含所有工作区的数据库和 `store/`。包未额外加密，务必限制读取权限，异地保存时加密。另行保管 `.env`、`secure/`、节点配置和对应版本的应用。请避开上传和删除制品的时段。用 root 执行以下命令，文件名用实际输出替换。
+
+```sh
+cd /opt/relayhub
+python3 backup.py create
+python3 backup.py verify hub-YYYYMMDDTHHMMSS-xxxxxxxx.tar.gz
+```
+
+校验会核对 SHA-256 文件并在临时数据库中做一次实际还原。请预留足够磁盘和内存。只导入自己信任的备份，校验文件本身不能证明来源。可参考 [PostgreSQL 的恢复说明](https://www.postgresql.org/docs/current/app-pgrestore.html)。
+
+**恢复会整体替换所有工作区。** 先将当前数据另存到轮换目录以外，核对与备份匹配的连接密钥，暂停入口及节点，等待任务结束。维护窗口内，在上述目录执行以下命令。
+
+```sh
+python3 backup.py restore hub-YYYYMMDDTHHMMSS-xxxxxxxx.tar.gz --confirm-replace-all-workspaces
+```
+
+程序先试恢复，再暂停应用并切换数据库和制品。应用健康检查失败时尝试回退。成功后保留原数据库和 `backups/rh_before_*` 目录，核实后再由运维清理。恢复会清除控制台会话、过期未完成的审批、关闭定时健康检查与每日备份。**备份中的令牌和通知设置也会恢复**，在放开入口前核对账号、撤销过时的凭据，并重新设置检查和备份计划。
+
+## 应用市场、技能依赖与通知
+
+- 「应用市场」提供内置连接器和示例模板。GitHub 导入只在手动预览时访问公开仓库。填项目地址、分支或标签和相对目录，核对[解析到的提交](https://docs.github.com/en/rest/commits/commits#get-a-commit)和文件清单，再填写安装信息。整个仓库的压缩包上限为 20 MiB。若匿名 API 的分支查询额度已用完，可以直接填写完整的 40 位小写提交号。程序不会自动跟踪新版本。先审查代码与锁文件，点「上传并部署」后才会安装并启动。
+- 编辑 Skill 时可选择其他 Skill 或工具作为依赖。依赖不会自动授权，循环依赖不能保存。服务停用、依赖缺失或该 Agent 没有相应权限时，相关 Skill 在该 Agent 端隐藏。用「权限预览」检查原因。控制台可按 Agent 搜索工具，客户端也可以调用 `hub__search_tools`，例如 `{"query":"内存"}`。
+- 飞书提醒按工作区配置。先设置 HTTPS 的 `PUBLIC_URL`，再按[飞书自定义机器人指南](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)获取 Webhook，建议启用签名校验。到「系统设置」录入地址和对应签名密钥。新申请只推送编号和控制台入口。回到对应工作区的「待确认」核对详情，群内无法批准。通知失败不改变审批状态，可在设置页查看最近一次推送结果。
+- 如需访问不对公网开放的连接，参照[内网节点指南](NODES.md)在相应网络部署节点。
 
 ## 查看调用与排查异常
 
@@ -70,8 +110,8 @@ node create-setup.mjs RelayHub-Setup.html | ssh -T my-server "cd /opt/relayhub &
 
 ## 第一次调用
 
-1. 进入“Agent 接入”，新增 Agent，展开所需服务，为每个环境勾选工具，也可单独勾选 Skill。「权限预览」会显示实际清单。打开“接入配置”，签发 90 天独立令牌并安全保存。服务端只保存摘要，重新签发会立即撤销原令牌。
-2. 按客户端复制配置，Codex 需把令牌放入示例中指定的环境变量，VS Code 会在连接时提示输入。公网入口启用后确认 URL 为 https://relay.example.com/mcp 。不要在明文公网连接中发送令牌。
+1. 进入“Agent 接入”，新增 Agent，展开所需服务，为每个环境勾选工具，也可单独勾选 Skill。「权限预览」会显示实际清单。打开“接入配置”，签发 90 天独立令牌并安全保存。服务端只保存摘要，轮换默认立即撤销旧令牌，也可保留上一枚 15 分钟、1 小时或 24 小时，最晚不超过原有效期。再次轮换只保留最近上一枚，主动撤销会同时停用新旧令牌。
+2. 按客户端复制配置，Codex 需把令牌放入示例中指定的环境变量，VS Code 会在连接时提示输入。公网入口启用后请核对 HTTPS 域名和完整工作区路径。不要在明文公网连接中发送令牌。
 3. 客户端重新列出工具，先调用 hub__list_mcps 查看已授权服务。使用 hub__list_skills 查找授权技能，再调用 hub__read_skill 读取已授权的技能标识。技能正文不授予额外权限，也不会自动安装到本地。
 4. 服务详情的测试按钮会执行真实操作。检查调用日志中的 Agent、工具、耗时及结果。权限按服务、环境和工具授予，换包、改服务入口、变更工具定义或技能正文后要重新授权。
 
@@ -144,6 +184,6 @@ Redis 建议限定键前缀，参数 `key` 必须含完整前缀。写操作只�
 
 - 仅可信管理员使用。ZIP 限 20 MB，解压总量 100 MB，最多 1,200 项。依赖清单放根目录，选择真实入口，如 index.js 或 main.py。依赖安装成功后系统用 tools/list 注册工具，旧版本在新包验证通过前可继续使用。
 - Node.js 24 要求预先编译到 JavaScript。依赖需 package.json 和 npm 官方源的 v3 package-lock.json，禁用安装脚本。Python 使用自带标准库或含完整 SHA256、固定版本的 requirements.txt，仅限 wheel。请勿上传密钥、虚拟环境或 node_modules。
-- 服务按调用启动，默认无网络、只读根目录、限制内存和进程。单个调用内完成工具发现和执行。不支持跨请求常驻状态、客户端文件系统、脚本自动执行或上游交互式授权。需要外网时可接入支持 Bearer 或自定义请求头的公网 HTTPS MCP，限公共 IPv4、443 端口、无重定向。
+- 服务按调用启动，默认无网络、只读根目录、限制内存和进程。单个调用内完成工具发现和执行。不支持跨请求常驻状态、客户端文件系统、脚本自动执行或上游交互式授权。可通过[域名白名单与本地套接字](MCP-IMPORT.md#05-运行边界)访问外部 API，也可接入支持 Bearer 或自定义请求头的公网 HTTPS MCP，限公共 IPv4、443 端口、无重定向。
 - Skill 支持 SKILL.md 或包含该文件的 ZIP，浏览器仅提交展示字段和正文。附带脚本和资源不分发。
 - 版本历史可回滚最近 30 个记录。删除会撤销授权和移除当前资源，历史版本与包保留。调用日志默认保留 30 天，管理审计单独保存。监控磁盘；当前没有自动清理旧制品、异机备份或高可用切换。

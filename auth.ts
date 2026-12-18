@@ -39,7 +39,7 @@ function validatePassword(username: string, password: string) {
 const sid = (req: Request) =>
   digest(
     req.headers.cookie?.match(
-      /(?:^|;\s*)relayhub=([0-9a-f]{64})(?:;|$)/,
+      /(?:^|;\s*)relayhub=(?:[a-f0-9]{32}\.)?([0-9a-f]{64})(?:;|$)/,
     )?.[1] || "",
   );
 const options = (req: Request) => ({
@@ -78,7 +78,13 @@ async function verify(account: Account, value: string) {
     ) && !!account.username
   );
 }
-export async function mountAuth(app: express.Express, db: pg.Pool) {
+export async function newAccount(raw: unknown) {
+  const { username, password } = credentials.parse(raw);
+  validatePassword(username, password);
+  const salt = randomBytes(16);
+  return { username, salt, proof: await derive(password, salt) };
+}
+export async function mountAuth(app: express.Router, db: pg.Pool, space = "") {
   await db.query(`
  CREATE TABLE IF NOT EXISTS admin_account (
    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
@@ -132,7 +138,10 @@ export async function mountAuth(app: express.Express, db: pg.Pool) {
         [digest(key), version, remember, ttl / 1000],
       );
     });
-    res.cookie("relayhub", key, { ...options(req), maxAge: ttl });
+    res.cookie("relayhub", space ? space + "." + key : key, {
+      ...options(req),
+      maxAge: ttl,
+    });
     res.json({ ok: true });
   }
   const guard = () =>
@@ -238,7 +247,10 @@ export async function mountAuth(app: express.Express, db: pg.Pool) {
       return res.status(401).json({ error: "请登录管理中心" });
     if (req.get("X-Relay") !== "1") return res.sendStatus(403);
     res.locals.sid = sessionId;
-    res.locals.auth = result.rows[0];
+    const workspaceId = space || "primary";
+    if (req.get("X-Workspace") && req.get("X-Workspace") !== workspaceId)
+      return res.status(401).json({ error: "当前账号已切换，请刷新页面" });
+    res.locals.auth = { ...result.rows[0], owner: !space, workspaceId };
     next();
   });
   admin.post("/logout", async (req, res) => {

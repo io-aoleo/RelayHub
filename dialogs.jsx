@@ -1,3 +1,5 @@
+import { CreateNode, AddUser } from "./management";
+import { Github, Requirements } from "./market";
 import { BindingEditor } from "./access-presets";
 import { Notices, CheckOptions } from "./health.jsx";
 import { approvalName, sourceName } from "./insights.jsx";
@@ -150,6 +152,21 @@ function Editor() {
   const [variables, configure] = useState(i?.bindings || []);
   const [zip, setZip] = useState(null);
   const autoFields = useRef({});
+  const [domains, editDomains] = useState((i?.domains || []).join("\n"));
+  const allowed = [
+    ...new Set(
+      domains
+        .trim()
+        .toLowerCase()
+        .split(/[\s,，]+/)
+        .filter(Boolean),
+    ),
+  ].sort();
+  const policyChanged =
+    JSON.stringify(allowed) !== JSON.stringify(i?.domains || []);
+  useEffect(() => {
+    if (modal.source) void read(modal.source);
+  }, []);
   const [paths, rememberPaths] = useState(null);
   const [packageProblem, blockUpload] = useState(false);
   const [f, set] = useState(
@@ -256,7 +273,7 @@ function Editor() {
           rememberPaths(entries);
           blockUpload(false);
           const name = file.name.replace(/\.zip$/i, "");
-          const inferred = {
+          const inferred = modal.preset || {
             name: name.slice(0, 64),
             ns: name
               .toLowerCase()
@@ -350,6 +367,7 @@ function Editor() {
       return warn("请检查入口文件的相对路径及运行时。");
     const data = { ...f, name, ns, desc, ver, kind, mode };
     if (!skill) data.variables = variables;
+    if (host && !skill) data.domains = allowed;
     delete data.defs;
     delete data.tools;
     load(true);
@@ -391,11 +409,14 @@ function Editor() {
     >
       <div className="hint">
         {skill
-          ? "只保存说明正文和展示字段。修改正文后需要重新授权。"
+          ? "保存说明正文、展示字段和依赖。修改正文或依赖需要重新授权。"
           : host
-            ? "请上传可信的 stdio MCP 项目，依赖清单放在 ZIP 根目录。运行时无网络，更换包后需重新授权。"
-            : "连接可公开访问的 HTTPS MCP 地址，不支持登录或自定义请求头。"}
+            ? "请上传可信的 stdio MCP 项目，依赖清单放在 ZIP 根目录。默认禁用网络，更换包或网络策略后需重新授权。"
+            : "连接公网 HTTPS MCP 地址，可单独添加 Bearer 或 X- 请求头。"}
       </div>
+      {modal.commit && (
+        <small className="wrapCode">导入提交 {modal.commit}</small>
+      )}
       {!skill && <ImportLinks remote={!host} />}
       {host && (
         <label
@@ -533,13 +554,41 @@ function Editor() {
           )}
         </>
       )}
+      {skill && (
+        <Requirements
+          item={f}
+          change={(dependencies) => patch({ dependencies })}
+        />
+      )}
+      {!skill && host && (
+        <section className="preset">
+          <label>
+            允许访问的 HTTPS 域名
+            <textarea
+              aria-label="允许访问的 HTTPS 域名"
+              value={domains}
+              onChange={(e) => editDomains(e.target.value)}
+              rows={2}
+              placeholder="留空禁止出网，例如 api.example.com"
+            />
+          </label>
+          <small>
+            每行一个，最多 8 个。程序需通过 RELAYHUB_HTTPS_SOCKET 请求指定域名的
+            443 端口。修改后重填凭据。
+          </small>
+        </section>
+      )}
       {!skill && (
         <BindingEditor
           values={variables}
           host={host}
           existing={i?.bindings}
           change={configure}
-          changed={!!zip || (host ? i?.entry !== f.entry : i?.url !== f.url)}
+          changed={
+            !!zip ||
+            policyChanged ||
+            (host ? i?.entry !== f.entry : i?.url !== f.url)
+          }
         />
       )}
       <label className="check">
@@ -691,7 +740,7 @@ function Detail() {
                 ? "重试连接"
                 : "启用"}
           </button>
-          {i.mode !== "builtin" && (
+          {i.mode !== "builtin" && i.mode !== "node" && (
             <button
               className="btn primary"
               type="button"
@@ -735,6 +784,14 @@ function Detail() {
               <dt>接入方式</dt>
               <dd>内置服务 · 服务器密钥</dd>
             </>
+          ) : i.mode === "node" ? (
+            <>
+              <dt>执行节点</dt>
+              <dd>
+                {db.nodes.find((n) => n.id === i.nodeId)?.name} ·{" "}
+                {i.offer.alias}
+              </dd>
+            </>
           ) : i.mode === "remote" ? (
             <>
               <dt>远程地址</dt>
@@ -742,6 +799,8 @@ function Detail() {
             </>
           ) : (
             <>
+              <dt>HTTPS 出网</dt>
+              <dd>{i.domains?.join("、") || "关闭"}</dd>
               <dt>托管服务包</dt>
               <dd>{i.file}</dd>
               <dt>启动入口</dt>
@@ -767,6 +826,9 @@ function Detail() {
       {skill ? (
         <>
           <h3>技能说明</h3>
+          {!!i.dependencies?.length && (
+            <p>所需权限　{i.dependencies.join("、")}</p>
+          )}
           <pre>{i.body}</pre>
         </>
       ) : (
@@ -957,18 +1019,24 @@ function Guide() {
         );
   const routes = routesFor(agent, db.items, db.profiles);
   const [token, show] = useState("");
+  const [grace, setGrace] = useState(0);
   async function issue(revoke) {
     if (
       agent.expires &&
       !confirm(
         revoke
           ? "撤销后，该 Agent 将无法连接。继续？"
-          : "重新签发会立即作废旧令牌。继续？",
+          : grace
+            ? "仅保留上一枚令牌，最长 " + grace + " 分钟。继续？"
+            : "重新签发会立即作废旧令牌。继续？",
       )
     )
       return;
     try {
-      const r = await save("agents/" + id + "/token", "POST", { revoke });
+      const r = await save("agents/" + id + "/token", "POST", {
+        revoke,
+        grace,
+      });
       show(r.secret || "");
     } catch {}
   }
@@ -983,6 +1051,7 @@ function Guide() {
               value={id}
               onChange={(e) => {
                 show("");
+                setGrace(0);
                 pick(e.target.value);
               }}
             >
@@ -993,6 +1062,29 @@ function Guide() {
               ))}
             </select>
           </label>
+          {agent.expires && (
+            <label>
+              轮换时旧令牌有效期
+              <select value={grace} onChange={(e) => setGrace(+e.target.value)}>
+                {[
+                  [0, "立即失效"],
+                  [15, "15 分钟"],
+                  [60, "1 小时"],
+                  [1440, "24 小时"],
+                ].map(([n, label]) => (
+                  <option key={n} value={n}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {new Date(agent.graceUntil) > new Date() && (
+            <small>
+              旧令牌最晚有效至 {clock(agent.graceUntil)}
+              。撤销将同时使两枚令牌失效。
+            </small>
+          )}
           <div className="actions">
             <button
               type="button"
@@ -1089,6 +1181,9 @@ export function Dialogs() {
     issues,
   } = useHub();
   if (type === "check-options") return <CheckOptions />;
+  if (type === "new-node") return <CreateNode />;
+  if (type === "new-user") return <AddUser />;
+  if (type === "github") return <Github />;
   if (type === "review") return <Review />;
   if (type === "red-account") return <RedAccount />;
   if (type === "edit") return <Editor />;

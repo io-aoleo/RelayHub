@@ -1,3 +1,6 @@
+import { Market, ToolFinder } from "./market";
+import { WorkspaceUsers, Nodes, Feishu, Backup } from "./management";
+import { Store, Server } from "lucide-react";
 import { Insights, Logs, approvalName } from "./insights.jsx";
 import { Health, alerts } from "./health.jsx";
 import { Activity } from "lucide-react";
@@ -67,6 +70,9 @@ export const Context = createContext({});
 export const useHub = () => useContext(Context);
 const navIcons = {
   home: LayoutDashboard,
+  market: Store,
+  finder: Search,
+  nodes: Server,
   approvals: ShieldCheck,
   service: SymbolMCP,
   skill: Blocks,
@@ -271,9 +277,9 @@ function App({ initial }) {
           </button>
           <nav>
             <small>工作台</small>
-            {["home", "service", "skill", "agent"].map(nav)}
+            {["home", "service", "market", "finder", "skill", "agent"].map(nav)}
             <small>管理</small>
-            {["approvals", "health", "log", "settings"].map(nav)}
+            {["approvals", "nodes", "health", "log", "settings"].map(nav)}
           </nav>
           <div className="bottom">
             <a
@@ -361,7 +367,13 @@ function App({ initial }) {
             <div className="warning">连接暂时中断，请检查网络和服务状态。</div>
           )}
           <div className="content" key={page}>
-            {page === "service" || page === "skill" ? (
+            {page === "market" ? (
+              <Market />
+            ) : page === "finder" ? (
+              <ToolFinder />
+            ) : page === "nodes" ? (
+              <Nodes />
+            ) : page === "service" || page === "skill" ? (
               <Library />
             ) : page === "agent" ? (
               <Agents />
@@ -513,7 +525,13 @@ function Library() {
   const skill = page === "skill",
     items = db.items.filter((i) => i.kind === page);
   const match = items.filter((i) =>
-    [i.name, i.desc, i.ns, ...(i.tools || [])]
+    [
+      i.name,
+      i.desc,
+      i.ns,
+      ...(i.tools || []),
+      ...(i.defs || []).map((t) => t.description),
+    ]
       .join(" ")
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
@@ -668,7 +686,13 @@ function Card({ item: i }) {
             <i />
             <span>
               {remote || i.mode === "builtin" ? <Globe /> : <Box />}
-              {remote ? "远程" : i.mode === "builtin" ? "内置" : "托管"}
+              {remote
+                ? "远程"
+                : i.mode === "builtin"
+                  ? "内置"
+                  : i.mode === "node"
+                    ? "节点"
+                    : "托管"}
             </span>
           </>
         )}
@@ -716,7 +740,7 @@ function Card({ item: i }) {
               <Info />
               查看详情
             </button>
-            {i.mode !== "builtin" && (
+            {i.mode !== "builtin" && i.mode !== "node" && (
               <button onClick={() => action("edit")}>
                 <Pencil />
                 编辑
@@ -973,6 +997,9 @@ function Preferences() {
   return (
     <>
       <Heading title="系统设置" sub="设置将保存到服务端。" />
+      {db.auth.owner && <WorkspaceUsers />}
+      <Feishu />
+      {db.auth.owner && <Backup />}
       <PasswordSettings auth={db.auth} />
       <form className="panel pref" onSubmit={submit}>
         <h2>工作区</h2>

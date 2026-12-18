@@ -2664,10 +2664,9 @@ dialog:has(.grantHeading) .dialogBody {
   padding: 18px 20px;
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(165px, 1.45fr) minmax(110px, 0.85fr) minmax(
-      154px,
-      1fr
-    ) auto;
+  grid-template-columns:
+    minmax(165px, 1.45fr) minmax(110px, 0.85fr) minmax(154px, 1fr)
+    auto;
   gap: 10px;
   font-size: 13px;
 }
@@ -2956,5 +2955,182 @@ dialog:has(.grantHeading) .dialogBody {
   }
   .callTable td .logSub {
     margin-top: 0;
+  }
+}
+
+/* 目录和运维页面复用控制台的按钮、表单与状态色。 */
+.marketGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+  gap: 18px;
+}
+.marketTop,
+.panelTitle,
+.member,
+.offer,
+.adminPanel h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.marketTop {
+  margin-bottom: 18px;
+  color: var(--copy);
+  font-size: 13px;
+}
+.marketTop input,
+.offer input {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  min-width: 0;
+  background: white;
+}
+.marketTop input {
+  flex: 1;
+  min-width: min(235px, 100%);
+  max-width: 485px;
+}
+.marketTop select {
+  max-width: 100%;
+}
+.appTile {
+  padding: 21px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.appTile p {
+  flex: 1;
+  line-height: 1.7;
+  font-size: 13px;
+}
+.appTile h3 {
+  font-size: 15px;
+}
+.tileIcon {
+  display: grid;
+  place-items: center;
+  background: #edf3ff;
+  color: var(--blue);
+  border-radius: 12px;
+  height: 41px;
+  width: 41px;
+}
+.toolResults {
+  padding: 20px 22px;
+}
+.toolResults > p {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.toolResults details {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.toolResults summary {
+  cursor: pointer;
+  line-height: 1.9;
+}
+.toolResults summary code {
+  color: var(--blue);
+  white-space: normal;
+}
+.toolResults summary span {
+  font-size: 13px;
+  margin-left: 16px;
+}
+.toolResults details p {
+  margin-top: 12px;
+}
+.toolResults pre {
+  overflow: auto;
+  max-height: 310px;
+  background: var(--bg);
+  padding: 14px;
+  margin: 12px 0;
+}
+.wrapCode,
+.member b,
+.offer,
+.panelTitle h2,
+.adminPanel small {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-width: 0;
+}
+.adminPanel {
+  max-width: 800px;
+}
+.panelTitle,
+.member,
+.offer {
+  width: 100%;
+  justify-content: space-between;
+}
+.member,
+.offer {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.adminPanel .pair {
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.offer small {
+  display: block;
+  margin-top: 5px;
+}
+.offer .actions {
+  min-width: 0;
+  max-width: 100%;
+}
+.offer input {
+  width: 160px;
+  height: 34px;
+}
+.adminPanel h2 {
+  font-size: 16px;
+  gap: 9px;
+}
+.adminPanel h2 svg {
+  color: var(--blue);
+  height: 18px;
+  width: 18px;
+}
+.adminPanel > .actions {
+  flex-wrap: wrap;
+}
+@media (max-height: 950px) {
+  aside nav small {
+    margin-top: 16px;
+  }
+  .nav {
+    height: 37px;
+    margin: 2px 0;
+  }
+  .bottom {
+    padding-top: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .appTile,
+  .toolResults,
+  .adminPanel {
+    padding: 16px;
+  }
+  .toolResults summary span {
+    display: block;
+  }
+  .marketTop select {
+    width: 100%;
+  }
+  .adminPanel .pair {
+    grid-template-columns: 1fr;
+  }
+  .panelTitle {
+    gap: 8px;
   }
 }

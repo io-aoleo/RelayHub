@@ -507,6 +507,11 @@ export function Preview() {
               </details>
             </div>
           ))}
+          {r.blocked?.map((x) => (
+            <p className="errorText" key={x.name}>
+              {x.name} 暂不可用，缺少 {x.missing.join("、")}
+            </p>
+          ))}
           {r.skills.length > 0 && (
             <p>可读取技能　{r.skills.map((s) => s.title).join("、")}</p>
           )}

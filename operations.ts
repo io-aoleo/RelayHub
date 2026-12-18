@@ -173,7 +173,12 @@ async function binding(
     .digest("hex");
   return { digest, item: row.doc as Item };
 }
-export function mountOperations(admin: Router, db: pg.Pool, origin: URL) {
+export function mountOperations(
+  admin: Router,
+  db: pg.Pool,
+  origin: URL,
+  notify?: (key: string) => Promise<void>,
+) {
   const link = new URL("/#approvals", origin).href;
   const statusSql =
     "case when status='pending' and expires<=now() then 'expired' when status='running' and expires<now()-interval '2 minutes' then 'unknown' else status end";
@@ -372,6 +377,9 @@ export function mountOperations(admin: Router, db: pg.Pool, origin: URL) {
       )
     ).rows[0];
     if (!row) throw new Problem("待确认队列已满");
+    void notify?.(key).catch(() =>
+      console.warn("Approval notification failed"),
+    );
     return {
       state: "pending",
       requestId: key,

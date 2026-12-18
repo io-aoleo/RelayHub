@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fromBuffer, type Entry } from "yauzl";
 import { z } from "zod";
 import type { Binding } from "./bindings.ts";
+import { domains } from "./egress.ts";
 import { Ajv } from "ajv";
 export class Problem extends Error {}
 export const id = () => randomBytes(16).toString("hex");
@@ -30,6 +31,15 @@ export const schema = z.object({
   status: z.enum(["idle", "live", "error"]),
   body: z.string().max(131072).optional(),
   url: z.string().max(1024).optional(),
+  domains: domains.optional(),
+  dependencies: z
+    .array(
+      z
+        .string()
+        .regex(/^(?:skill:[a-z0-9-]{1,64}|[a-z0-9-]{1,24}__[\w.-]{1,64})$/),
+    )
+    .max(100)
+    .optional(),
   file: z.string().max(240).optional(),
   runtime: z.enum(["Node.js", "Python"]).optional(),
   entry: z.string().max(180).optional(),
@@ -41,7 +51,9 @@ type Def = {
 };
 // Built-in services are provisioned by the operator, never by the upload schema.
 export type Item = Omit<z.infer<typeof schema>, "mode"> & {
-  mode: z.infer<typeof schema>["mode"] | "builtin";
+  mode: z.infer<typeof schema>["mode"] | "builtin" | "node";
+  nodeId?: string;
+  offer?: import("./node-policy.ts").Offer;
   id: string;
   artifact?: string;
   bindings?: Omit<Binding, "value">[];
@@ -135,6 +147,7 @@ export async function via<T>(
             command: process.execPath,
             args: ["bridge.mjs", item.artifact!, item.entry!],
             env: {
+              RELAYHUB_DOMAINS: JSON.stringify(item.domains || []),
               RELAYHUB_JOB_ENV: JSON.stringify(
                 Object.fromEntries(values.map((x) => [x.name, x.value])),
               ),
